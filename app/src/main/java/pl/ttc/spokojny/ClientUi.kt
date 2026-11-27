@@ -1,0 +1,244 @@
+package pl.ttc.spokojny
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import java.util.Locale
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun ClientUi(model: MainViewModel) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val player by model.controller.collectAsStateWithLifecycle()
+    val accent = if (BuildConfig.MUSIC) Color(0xFF73517A) else Color(0xFF19644F)
+    val colors = lightColorScheme(primary = accent, background = Color(0xFFF5F6F2),
+        surface = Color(0xFFFCFDF9), secondaryContainer = accent.copy(alpha = .12f))
+    MaterialTheme(colorScheme = colors) {
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(state.message) {
+            state.message?.let { snackbar.showSnackbar(it); model.clearMessage() }
+        }
+        BackHandler(state.showPlayer) { model.showPlayer(false) }
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                Column {
+                    state.current?.let { clip ->
+                        Surface(tonalElevation = 3.dp, modifier = Modifier.clickable { model.showPlayer(true) }) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(clip.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                                    Text(clip.channel, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = model::playPause) { Text(if (state.playing) "Pauza" else "Graj") }
+                            }
+                        }
+                    }
+                    NavigationBar {
+                        listOf("home" to "Dla Ciebie", "search" to "Szukaj", "library" to "Zapisane", "settings" to "Ustawienia")
+                            .forEach { (key, label) ->
+                                NavigationBarItem(selected = state.tab == key, onClick = {
+                                    model.showPlayer(false); model.tab(key)
+                                }, icon = { Text(when (key) { "home" -> "◉"; "search" -> "⌕"; "library" -> "♡"; else -> "⚙" }) },
+                                    label = { Text(label) })
+                            }
+                    }
+                }
+            },
+        ) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item {
+                    Text(if (BuildConfig.MUSIC) "Spokojna Muzyka" else "Spokojny Video",
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Jednorazowo", modifier = Modifier.weight(1f))
+                        Switch(checked = state.privateSession, onCheckedChange = { model.togglePrivate() })
+                    }
+                    if (state.privateSession) Text("Nowe odtworzenia pomijają historię i uczenie poleceń.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (state.showPlayer && state.current != null) {
+                    item {
+                        if (!BuildConfig.MUSIC) {
+                            AndroidView(factory = { context ->
+                                PlayerView(context).apply { this.player = player }
+                            }, update = { it.player = player },
+                                onRelease = { it.player = null },
+                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9))
+                        } else {
+                            Artwork(state.current!!.thumbnail, state.preferences.grayscale,
+                                Modifier.fillMaxWidth().aspectRatio(1f))
+                        }
+                        Text(state.current!!.title, style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(top = 12.dp))
+                        Text(state.current!!.channel)
+                        if (state.loadingPlayer) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 10.dp))
+                        Slider(value = state.position.toFloat().coerceIn(0f, state.duration.coerceAtLeast(1).toFloat()),
+                            onValueChange = { model.seek(it.toLong()) },
+                            valueRange = 0f..state.duration.coerceAtLeast(1).toFloat(), enabled = state.duration > 0)
+                        Text(time(state.position / 1000) + " / " + time(state.duration / 1000),
+                            style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            Button(onClick = model::playPause) { Text(if (state.playing) "Pauza" else "Odtwórz") }
+                            TextButton(onClick = model::next) { Text("Następny") }
+                            TextButton(onClick = model::retry) { Text("Ponów") }
+                        }
+                        TextButton(onClick = model::excludeCurrent, enabled = !state.currentPrivate) {
+                            Text(if (state.currentPrivate) "Pomijane w algorytmie" else "Pomiń w algorytmie")
+                        }
+                    }
+                }
+                if (state.tab == "settings" && !state.showPlayer) {
+                    item { SettingsPanel(state.preferences, model) }
+                } else if (!state.showPlayer) {
+                    if (state.tab == "search") item {
+                        OutlinedTextField(value = state.query, onValueChange = model::query,
+                            label = { Text(if (BuildConfig.MUSIC) "Utwór, wykonawca lub link" else "Szukaj lub wklej link") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Button(onClick = model::search, modifier = Modifier.padding(top = 8.dp)) { Text("Szukaj") }
+                    }
+                    if (state.tab == "home") item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Dla Ciebie", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = model::home) { Text("Odśwież") }
+                        }
+                    }
+                    if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    val clips = if (state.tab == "library") state.preferences.saved else state.clips
+                    if (clips.isEmpty() && !state.busy) item {
+                        Text(if (state.tab == "library") "Tutaj pojawią się zapisane nagrania."
+                        else "Wyszukaj coś lub zmień zainteresowania w ustawieniach.",
+                            modifier = Modifier.padding(vertical = 24.dp))
+                    }
+                    items(clips, key = { it.id }) { clip ->
+                        ClipCard(clip, state.preferences, state.tab == "home", model)
+                    }
+                    if (state.hasMore && state.tab == "search") item {
+                        OutlinedButton(onClick = model::more, enabled = !state.busy) { Text("Więcej wyników") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Artwork(url: String, grayscale: Boolean, modifier: Modifier) {
+    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
+        colorFilter = if (grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
+        modifier = modifier)
+}
+
+@Composable
+private fun ClipCard(clip: Clip, preferences: Preferences, recommendation: Boolean, model: MainViewModel) {
+    var expanded by remember(clip.id) { mutableStateOf(false) }
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+            Artwork(clip.thumbnail, preferences.grayscale,
+                Modifier.fillMaxWidth().aspectRatio(if (BuildConfig.MUSIC) 2f else 16f / 9).clickable { model.play(clip) })
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).clickable { model.play(clip) }) {
+                    Text(clip.title, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(clip.channel + if (clip.duration > 0) " · " + time(clip.duration) else "",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (recommendation) Text(RecommendationEngine.reason(clip, preferences),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Box {
+                    TextButton(onClick = { expanded = true }) { Text("•••") }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        val actions = listOf(
+                            (if (preferences.saved.any { it.id == clip.id }) "Usuń z zapisanych" else "Zapisz") to { model.save(clip) },
+                            "Dodaj do kolejki" to { model.play(clip, true) },
+                            (if (clip.channelKey in preferences.followed) "Usuń priorytet kanału" else "Więcej z tego kanału") to { model.follow(clip) },
+                            "Nie polecaj kanału" to { model.block(clip) },
+                            "Zezwalaj na Shorts tego kanału" to { model.allowShorts(clip) },
+                        )
+                        actions.forEach { (label, action) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; action() })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
+    var topics by remember(preferences.topics) { mutableStateOf(preferences.topics.joinToString(", ")) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Twoje polecenia", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(value = topics, onValueChange = { topics = it },
+            label = { Text("Zainteresowania, oddzielone przecinkami") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            model.preferences { it.copy(topics = topics.split(',').map(String::trim).filter(String::isNotBlank).distinct().take(12)) }
+            model.home()
+        }) { Text("Zapisz zainteresowania") }
+        SettingSwitch("Czarno-białe miniatury", preferences.grayscale) { checked ->
+            model.preferences { it.copy(grayscale = checked) }
+        }
+        SettingSwitch("Ukrywaj Shorts poza wybranymi kanałami", preferences.hideShorts) { checked ->
+            model.preferences { it.copy(hideShorts = checked) }
+        }
+        SettingSwitch("Mniej oznaczonych treści AI", preferences.hideAi) { checked ->
+            model.preferences { it.copy(hideAi = checked) }
+        }
+        SettingSwitch("Blokuj lokalnie kanały AI poniżej 100 tys.", preferences.blockSmallAi) { checked ->
+            model.preferences { it.copy(blockSmallAi = checked) }
+        }
+        SettingSwitch("Automatyczne następne nagranie", preferences.autoplay) { checked ->
+            model.preferences { it.copy(autoplay = checked) }
+        }
+        Text("Polecenia korzystają z zainteresowań, priorytetów kanałów i odtworzeń trwających co najmniej 5–30 sekund. " +
+            "Historia i ustawienia pozostają w tej aplikacji.", style = MaterialTheme.typography.bodySmall)
+        Text("Oznaczenia AI pochodzą z YouTube lub deklaracji twórcy. Nieoznaczone materiały mogą pozostać widoczne.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { model.preferences { it.copy(history = emptyList()) } }) {
+            Text("Wyczyść historię i uczenie")
+        }
+        if (preferences.blocked.isNotEmpty()) {
+            Text("Wyłączone kanały", style = MaterialTheme.typography.titleMedium)
+            preferences.blocked.forEach { (key, name) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { model.preferences { it.copy(blocked = it.blocked - key) } }) { Text("Przywróć") }
+                }
+            }
+        }
+        Text("NewPipe Extractor · GPL-3.0-or-later", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = change)
+    }
+}
+
+private fun time(seconds: Long): String = if (seconds >= 3600) {
+    String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+} else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)

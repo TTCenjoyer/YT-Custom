@@ -1,0 +1,310 @@
+package pl.ttc.spokojny
+
+import android.app.Application
+import android.content.ComponentName
+import android.os.Bundle
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ScreenState(
+    val preferences: Preferences = Preferences(),
+    val tab: String = "home",
+    val query: String = "",
+    val clips: List<Clip> = emptyList(),
+    val busy: Boolean = false,
+    val hasMore: Boolean = false,
+    val privateSession: Boolean = false,
+    val currentPrivate: Boolean = false,
+    val current: Clip? = null,
+    val showPlayer: Boolean = false,
+    val playing: Boolean = false,
+    val loadingPlayer: Boolean = false,
+    val position: Long = 0,
+    val duration: Long = 0,
+    val message: String? = null,
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as ClientApplication
+    private val mutable = MutableStateFlow(ScreenState(preferences = app.preferences.state.value))
+    val state = mutable.asStateFlow()
+    val controller = MutableStateFlow<MediaController?>(null)
+    private var activityVisible = true
+    private var browseJob: Job? = null
+    private var inspectJob: Job? = null
+    private var raw = emptyList<Clip>()
+    private var batch: SearchBatch? = null
+    private var requested: Clip? = null
+    private val controllerFuture = MediaController.Builder(application,
+        SessionToken(application, ComponentName(application, PlaybackService::class.java)))
+        .setListener(object : MediaController.Listener {
+            override fun onCustomCommand(
+                controller: MediaController,
+                command: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                if (command.customAction == "pl.ttc.spokojny.PLAYBACK_ERROR") {
+                    mutable.update { it.copy(loadingPlayer = false, message = args.getString("message")) }
+                }
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+        })
+        .buildAsync()
+
+    init {
+        controllerFuture.addListener({
+            runCatching {
+                controller.value = controllerFuture.get().also { player ->
+                    player.addListener(object : Player.Listener {
+                        override fun onEvents(player: Player, events: Player.Events) = updatePlayback()
+                        override fun onPlayerError(error: PlaybackException) {
+                            mutable.update { it.copy(loadingPlayer = false,
+                                message = "Nie udało się odtworzyć strumienia. Użyj „Ponów”.") }
+                        }
+                    })
+                }
+                setVideoVisible(activityVisible)
+                updatePlayback()
+            }.onFailure {
+                mutable.update { it.copy(message = "Nie udało się uruchomić odtwarzacza.") }
+            }
+        }, androidx.core.content.ContextCompat.getMainExecutor(application))
+        viewModelScope.launch {
+            app.preferences.state.collect { prefs ->
+                mutable.update { it.copy(preferences = prefs) }
+                renderResults()
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                controller.value?.let { player ->
+                    mutable.update { it.copy(position = player.currentPosition.coerceAtLeast(0),
+                        duration = player.duration.coerceAtLeast(0)) }
+                }
+                delay(500)
+            }
+        }
+        home()
+    }
+
+    private fun updatePlayback() {
+        val player = controller.value ?: return
+        val clip = player.currentMediaItem?.clip()
+        mutable.update { old ->
+            old.copy(
+                current = clip ?: old.current,
+                playing = player.isPlaying,
+                loadingPlayer = player.playbackState == Player.STATE_BUFFERING,
+                currentPrivate = player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("private") == true ||
+                    (old.current?.id == clip?.id && old.currentPrivate),
+            )
+        }
+    }
+
+    fun setVideoVisible(visible: Boolean) {
+        activityVisible = visible
+        command(VIDEO_VISIBLE, Bundle().apply { putBoolean("visible", visible) })
+    }
+
+    fun query(text: String) = mutable.update { it.copy(query = text) }
+    fun togglePrivate() = mutable.update { it.copy(privateSession = !it.privateSession) }
+    fun clearMessage() = mutable.update { it.copy(message = null) }
+    fun showPlayer(show: Boolean) = mutable.update { it.copy(showPlayer = show) }
+
+    fun tab(tab: String) {
+        if (tab == "home") home()
+        else mutable.update { it.copy(tab = tab) }
+    }
+
+    fun home() {
+        browseJob?.cancel()
+        inspectJob?.cancel()
+        batch = null
+        mutable.update { it.copy(tab = "home", busy = true, hasMore = false) }
+        browseJob = viewModelScope.launch {
+            val queries = RecommendationEngine.queries(app.preferences.state.value)
+            if (queries.isEmpty()) {
+                raw = emptyList()
+                mutable.update { it.copy(busy = false, clips = emptyList(),
+                    message = "Dodaj zainteresowania w ustawieniach, aby otrzymywać polecenia.") }
+                return@launch
+            }
+            val results = queries.take(4).map { query ->
+                async { runCatching { app.repository.search(query).clips }.getOrElse {
+                    if (it is CancellationException) throw it
+                    emptyList()
+                } }
+            }.awaitAll().flatten()
+            raw = results.distinctBy { it.id }
+            mutable.update { it.copy(busy = false, message = if (raw.isEmpty())
+                "Brak wyników. Sprawdź połączenie lub zmień zainteresowania." else null) }
+            renderResults()
+            inspectResults(raw)
+        }
+    }
+
+    fun search() {
+        val query = state.value.query.trim().take(300)
+        if (query.isBlank()) return
+        videoId(query)?.let { id ->
+            play(Clip(id, "Otwieranie linku…", "", "", ""))
+            return
+        }
+        browseJob?.cancel()
+        inspectJob?.cancel()
+        raw = emptyList()
+        batch = null
+        mutable.update { it.copy(tab = "search", busy = true, clips = emptyList(), hasMore = false) }
+        browseJob = viewModelScope.launch {
+            try {
+                val result = app.repository.search(query)
+                batch = result
+                raw = result.clips
+                mutable.update { it.copy(busy = false, hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
+                renderResults()
+                inspectResults(raw)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutable.update { it.copy(busy = false, message = networkMessage(error)) }
+            }
+        }
+    }
+
+    fun more() {
+        val previous = batch ?: return
+        if (state.value.busy || !state.value.hasMore) return
+        mutable.update { it.copy(busy = true) }
+        browseJob = viewModelScope.launch {
+            try {
+                val result = app.repository.search(previous.query.searchString, previous)
+                batch = result
+                raw = (raw + result.clips).distinctBy { it.id }
+                mutable.update { it.copy(busy = false, hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
+                renderResults()
+                inspectResults(result.clips)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutable.update { it.copy(busy = false, message = networkMessage(error)) }
+            }
+        }
+    }
+
+    private fun renderResults() {
+        mutable.update { screen ->
+            val clips = if (screen.tab == "home") RecommendationEngine.rank(raw, screen.preferences)
+            else raw.filter { RecommendationEngine.visible(it, screen.preferences) }
+            screen.copy(clips = clips)
+        }
+    }
+
+    private fun inspectResults(clips: List<Clip>) {
+        inspectJob?.cancel()
+        if (!state.value.preferences.hideAi && !state.value.preferences.blockSmallAi) return
+        inspectJob = viewModelScope.launch {
+            for (part in clips.take(20).chunked(2)) {
+                val updated = part.map { clip -> async { app.repository.inspect(clip) } }.awaitAll()
+                val byId = updated.associateBy { it.id }
+                raw = raw.map { byId[it.id] ?: it }
+                renderResults()
+            }
+        }
+    }
+
+    fun play(clip: Clip, queue: Boolean = false) {
+        val player = controller.value
+        if (player == null) {
+            mutable.update { it.copy(message = "Odtwarzacz jeszcze się uruchamia. Spróbuj za chwilę.") }
+            return
+        }
+        requested = clip
+        val item = clip.mediaItem(state.value.privateSession)
+        if (queue) {
+            player.addMediaItem(item)
+            mutable.update { it.copy(message = "Dodano do kolejki.") }
+        } else {
+            mutable.update { it.copy(current = clip, currentPrivate = it.privateSession,
+                showPlayer = true, loadingPlayer = true) }
+            player.setMediaItem(item)
+            player.prepare()
+            player.play()
+        }
+    }
+
+    fun retry() {
+        (state.value.current ?: requested)?.let { play(it) }
+    }
+
+    fun openLink(value: String) {
+        videoId(value)?.let { play(Clip(it, "Otwieranie linku…", "", "", "")) }
+    }
+
+    fun playPause() {
+        controller.value?.let { player -> if (player.isPlaying) player.pause() else player.play() }
+    }
+
+    fun seek(position: Long) { controller.value?.seekTo(position) }
+    fun next() = command(NEXT_RECOMMENDED)
+
+    fun excludeCurrent() {
+        command(PRIVATE_CURRENT)
+        mutable.update { it.copy(currentPrivate = true, message = "To odtworzenie pominięto w uczeniu poleceń.") }
+    }
+
+    private fun command(action: String, arguments: Bundle = Bundle.EMPTY) {
+        controller.value?.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), arguments)
+    }
+
+    fun save(clip: Clip) = app.preferences.update { prefs ->
+        prefs.copy(saved = if (prefs.saved.any { it.id == clip.id }) prefs.saved.filterNot { it.id == clip.id }
+        else (listOf(clip) + prefs.saved).take(300))
+    }
+
+    fun follow(clip: Clip) = app.preferences.update { prefs ->
+        prefs.copy(followed = if (clip.channelKey in prefs.followed) prefs.followed - clip.channelKey
+        else prefs.followed + (clip.channelKey to clip.channel))
+    }
+
+    fun block(clip: Clip) {
+        app.preferences.block(clip)
+        mutable.update { it.copy(message = "Kanał wyłączono z lokalnych poleceń.") }
+    }
+
+    fun allowShorts(clip: Clip) = app.preferences.update {
+        it.copy(shortChannels = it.shortChannels + clip.channelKey)
+    }
+
+    fun preferences(change: (Preferences) -> Preferences) = app.preferences.update(change)
+
+    override fun onCleared() {
+        MediaController.releaseFuture(controllerFuture)
+        super.onCleared()
+    }
+}
+
+fun networkMessage(error: Throwable): String {
+    val text = error.message.orEmpty().lowercase()
+    return when {
+        "captcha" in text || "bot" in text || "sign in" in text ->
+            "YouTube ograniczył dostęp. Spróbuj później albo wybierz inne nagranie."
+        error is java.net.UnknownHostException -> "Brak połączenia z internetem."
+        else -> "Nie udało się pobrać danych YouTube. Spróbuj ponownie."
+    }
+}
