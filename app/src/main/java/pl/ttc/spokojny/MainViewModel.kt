@@ -272,7 +272,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         browseJob?.cancel()
         inspectJob?.cancel()
         batch = null
-        val clearResults = BuildConfig.MUSIC && state.value.tab != "home"
+        val clearResults = state.value.tab != "home"
         if (clearResults) raw = emptyList()
         mutable.update { it.copy(tab = "home", busy = true, hasMore = false,
             clips = if (clearResults) emptyList() else it.clips) }
@@ -296,6 +296,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             renderResults()
             inspectResults(raw)
         }
+    }
+
+    fun startVideoSearch() {
+        browseJob?.cancel()
+        inspectJob?.cancel()
+        batch = null
+        raw = emptyList()
+        mutable.update { it.copy(tab = "search", busy = false, clips = emptyList(), hasMore = false) }
     }
 
     fun search() {
@@ -365,20 +373,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun play(clip: Clip, queue: Boolean = false) {
+    suspend fun videoSuggestions(clip: Clip): List<Clip> =
+        app.repository.related(clip.url).filterNot { it.id == clip.id }.distinctBy(Clip::id)
+
+    fun play(clip: Clip, queue: Boolean = false, once: Boolean = false) {
         val player = controller.value
         if (player == null) {
             mutable.update { it.copy(message = "Odtwarzacz jeszcze się uruchamia. Spróbuj za chwilę.") }
             return
         }
         requested = clip
-        val item = clip.mediaItem(state.value.privateSession)
+        val privatePlayback = once || state.value.privateSession
+        val item = clip.mediaItem(privatePlayback)
         if (queue) {
             player.addMediaItem(item)
             mutable.update { it.copy(message = "Dodano do kolejki.") }
         } else {
-            mutable.update { it.copy(current = clip, currentPrivate = it.privateSession,
-                showPlayer = true, loadingPlayer = true) }
+            mutable.update { it.copy(current = clip, currentPrivate = privatePlayback,
+                showPlayer = true, loadingPlayer = true, position = 0, duration = 0) }
             player.setMediaItem(item)
             player.prepare()
             player.play()
@@ -403,7 +415,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retry() {
-        (state.value.current ?: requested)?.let { play(it) }
+        val screen = state.value
+        (screen.current ?: requested)?.let { play(it, once = !BuildConfig.MUSIC && screen.currentPrivate) }
+    }
+
+    fun previousVideo() {
+        controller.value?.seekToPrevious()
+    }
+
+    fun dismissVideo() {
+        controller.value?.let { player ->
+            player.pause()
+            player.clearMediaItems()
+        }
+        requested = null
+        mutable.update { it.copy(current = null, currentPrivate = false, showPlayer = false,
+            playing = false, loadingPlayer = false, position = 0, duration = 0) }
     }
 
     fun openLink(value: String) {

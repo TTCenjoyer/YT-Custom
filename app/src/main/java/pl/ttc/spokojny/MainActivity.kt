@@ -41,12 +41,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(
             statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = if (dark) SystemBarStyle.dark(0xFF101411.toInt())
-                else SystemBarStyle.light(0xFFF5F6F2.toInt(), 0xFF101411.toInt()),
+            navigationBarStyle = when {
+                !BuildConfig.MUSIC && dark -> SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                !BuildConfig.MUSIC -> SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                dark -> SystemBarStyle.dark(0xFF101411.toInt())
+                else -> SystemBarStyle.light(0xFFF5F6F2.toInt(), 0xFF101411.toInt())
+            },
         )
     }
     private fun handle(intent: Intent?) {
-        if (intent?.getBooleanExtra("updates", false) == true) model.tab("settings")
+        if (intent?.getBooleanExtra("updates", false) == true) {
+            if (!BuildConfig.MUSIC) model.showPlayer(false)
+            model.tab("settings")
+        }
         val link = intent?.dataString ?: intent?.getStringExtra(Intent.EXTRA_TEXT) ?: return
         window.decorView.postDelayed({ model.openLink(link) }, 700)
     }

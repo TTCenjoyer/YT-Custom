@@ -8,57 +8,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val player by model.controller.collectAsStateWithLifecycle()
-    val account by model.accountStatus.collectAsStateWithLifecycle()
-    val colors = if (BuildConfig.MUSIC) {
-        musicColorScheme(state.preferences.darkMode)
-    } else if (state.preferences.darkMode) {
-        darkColorScheme(
-            primary = Color(0xFF8BD5B6), onPrimary = Color(0xFF003829),
-            primaryContainer = Color(0xFF16513F), onPrimaryContainer = Color(0xFFA6F2D1),
-            secondary = Color(0xFFBBCAC0), onSecondary = Color(0xFF26352D),
-            secondaryContainer = Color(0xFF35483D), onSecondaryContainer = Color(0xFFD7E8DC),
-            background = Color(0xFF101411), onBackground = Color(0xFFE1E5DF),
-            surface = Color(0xFF171C18), onSurface = Color(0xFFE1E5DF),
-            surfaceVariant = Color(0xFF414942), onSurfaceVariant = Color(0xFFC1C9C0),
-            surfaceDim = Color(0xFF101411), surfaceBright = Color(0xFF353B36),
-            surfaceContainerLowest = Color(0xFF0B0F0C), surfaceContainerLow = Color(0xFF191E1A),
-            surfaceContainer = Color(0xFF1D221E), surfaceContainerHigh = Color(0xFF272D28),
-            surfaceContainerHighest = Color(0xFF323833), outline = Color(0xFF8B958C),
-        )
-    } else {
-        val accent = Color(0xFF19644F)
-        lightColorScheme(primary = accent, background = Color(0xFFF5F6F2),
-            surface = Color(0xFFFCFDF9), secondaryContainer = accent.copy(alpha = .12f))
+    if (!BuildConfig.MUSIC) {
+        VideoUi(model, onConnectAccount)
+        return
     }
-    MaterialTheme(colorScheme = colors) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val account by model.accountStatus.collectAsStateWithLifecycle()
+    MaterialTheme(colorScheme = musicColorScheme(state.preferences.darkMode)) {
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(state.message) {
             state.message?.let { snackbar.showSnackbar(it); model.clearMessage() }
@@ -69,9 +44,9 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
         val listState = rememberLazyListState()
         val pinColumns = if (LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
         LaunchedEffect(state.tab, libraryKind, accountId, state.showPlayer) {
-            if (BuildConfig.MUSIC) listState.scrollToItem(0)
+            listState.scrollToItem(0)
         }
-        BackHandler(state.showPlayer || (BuildConfig.MUSIC && (accountDetail || state.tab == "settings"))) {
+        BackHandler(state.showPlayer || accountDetail || state.tab == "settings") {
             when {
                 state.showPlayer -> model.showPlayer(false)
                 state.tab == "settings" -> model.closeMusicSettings()
@@ -80,68 +55,20 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
         }
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                if (BuildConfig.MUSIC) {
-                    MusicBottomBar(state, model)
-                    return@Scaffold
-                }
-                Column {
-                    state.current?.let { clip ->
-                        Surface(tonalElevation = 3.dp, modifier = Modifier.clickable { model.showPlayer(true) }) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(clip.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                                    Text(clip.channel, style = MaterialTheme.typography.bodySmall)
-                                }
-                                TextButton(onClick = model::playPause) { Text(if (state.playing) "Pauza" else "Graj") }
-                            }
-                        }
-                    }
-                    NavigationBar {
-                        listOf("home" to "Dla Ciebie", "search" to "Szukaj", "library" to "Zapisane", "settings" to "Ustawienia")
-                            .map { (key, label) -> key to if (key == "library") "Biblioteka" else label }
-                            .forEach { (key, label) ->
-                                NavigationBarItem(selected = state.tab == key, onClick = {
-                                    model.showPlayer(false); model.tab(key)
-                                }, icon = { Text(when (key) { "home" -> "◉"; "search" -> "⌕"; "library" -> "♡"; else -> "⚙" }) },
-                                    label = { Text(label) })
-                            }
-                    }
-                }
-            },
+            bottomBar = { MusicBottomBar(state, model) },
         ) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState,
-                contentPadding = if (BuildConfig.MUSIC) PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    else PaddingValues(18.dp),
-                verticalArrangement = Arrangement.spacedBy(if (BuildConfig.MUSIC) 10.dp else 14.dp)) {
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     UpdateBanner()
-                    if (BuildConfig.MUSIC) {
-                        MusicHeader(state, model)
-                    } else {
-                        Text(androidx.compose.ui.res.stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Jednorazowo", modifier = Modifier.weight(1f))
-                            Switch(checked = state.privateSession, onCheckedChange = { model.togglePrivate() })
-                        }
-                        if (state.privateSession) Text("Nowe odtworzenia pomijają historię i uczenie poleceń.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+                    MusicHeader(state, model)
                 }
                 if (state.showPlayer && state.current != null) {
                     item {
-                        if (!BuildConfig.MUSIC) {
-                            AndroidView(factory = { context ->
-                                PlayerView(context).apply { this.player = player }
-                            }, update = { it.player = player },
-                                onRelease = { it.player = null },
-                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9))
-                        } else {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                MusicArtwork(state.current!!.thumbnail, state.preferences.grayscale,
-                                    Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f), corner = 24.dp)
-                            }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            MusicArtwork(state.current!!.thumbnail, state.preferences.grayscale,
+                                Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f), corner = 24.dp)
                         }
                         Text(state.current!!.title, style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(top = 12.dp))
@@ -170,7 +97,7 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                 } else if (!state.showPlayer) {
                     if (state.tab == "library") item {
                         AccountPanel(account, onConnectAccount, model::disconnectAccount)
-                        Row(modifier = if (BuildConfig.MUSIC) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("saved" to "Zapisane", "subscriptions" to "Subskrypcje", "playlists" to "Playlisty")
                                 .forEach { (key, label) ->
@@ -181,18 +108,12 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                     }
                     if (state.tab == "search") item {
                         OutlinedTextField(value = state.query, onValueChange = model::query,
-                            label = { Text(if (BuildConfig.MUSIC) "Utwór, wykonawca lub link" else "Szukaj lub wklej link") },
+                            label = { Text("Utwór, wykonawca lub link") },
                             modifier = Modifier.fillMaxWidth(), singleLine = true)
                         Button(onClick = model::search, modifier = Modifier.padding(top = 8.dp)) { Text("Szukaj") }
                     }
                     if (state.tab == "home") {
-                        if (BuildConfig.MUSIC) musicHome(state, model, pinColumns)
-                        else item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Dla Ciebie", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                                TextButton(onClick = model::home) { Text("Odśwież") }
-                            }
-                        }
+                        musicHome(state, model, pinColumns)
                     }
                     if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     val accountLibrary = state.tab == "library" && state.libraryKind != "saved"
@@ -211,9 +132,8 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                         }
                         items(state.accountItems, key = { it.id }) { item ->
                             if (accountDetail) {
-                                if (BuildConfig.MUSIC) MusicTrackRow(item.clip(), state.preferences, false, model)
-                                else ClipCard(item.clip(), state.preferences, false, model)
-                            } else if (BuildConfig.MUSIC && state.libraryKind == "playlists") {
+                                MusicTrackRow(item.clip(), state.preferences, false, model)
+                            } else if (state.libraryKind == "playlists") {
                                 MusicLibraryPlaylistRow(item, state.preferences, model)
                             } else {
                                 Card(Modifier.fillMaxWidth().clickable { model.openAccountItem(item) }) {
@@ -238,8 +158,7 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                             modifier = Modifier.padding(vertical = 24.dp))
                     }
                     items(clips, key = { it.id }) { clip ->
-                        if (BuildConfig.MUSIC) MusicTrackRow(clip, state.preferences, state.tab == "home", model)
-                        else ClipCard(clip, state.preferences, state.tab == "home", model)
+                        MusicTrackRow(clip, state.preferences, state.tab == "home", model)
                     }
                     if (state.hasMore && state.tab == "search") item {
                         OutlinedButton(onClick = model::more, enabled = !state.busy) { Text("Więcej wyników") }
@@ -251,7 +170,7 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
 }
 
 @Composable
-private fun AccountPanel(status: AccountStatus, connect: () -> Unit, disconnect: () -> Unit) {
+internal fun AccountPanel(status: AccountStatus, connect: () -> Unit, disconnect: () -> Unit) {
     val links = androidx.compose.ui.platform.LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
         Text("Konto YouTube", style = MaterialTheme.typography.titleLarge)
@@ -269,7 +188,7 @@ private fun AccountPanel(status: AccountStatus, connect: () -> Unit, disconnect:
 }
 
 @Composable
-private fun UpdateBanner() {
+internal fun UpdateBanner() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val updater = (context.applicationContext as ClientApplication).updater
     val state by updater.state.collectAsStateWithLifecycle()
@@ -291,45 +210,26 @@ internal fun Artwork(url: String, grayscale: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun ClipCard(clip: Clip, preferences: Preferences, recommendation: Boolean, model: MainViewModel) {
-    Card(shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth()) {
-            Artwork(clip.thumbnail, preferences.grayscale,
-                Modifier.fillMaxWidth().aspectRatio(16f / 9).clickable { model.play(clip) })
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).clickable { model.play(clip) }) {
-                    Text(clip.title, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(clip.channel + if (clip.duration > 0) " · " + time(clip.duration) else "",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (recommendation) Text(RecommendationEngine.reason(clip, preferences),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-                ClipActions(clip, preferences, model)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ClipActions(clip: Clip, preferences: Preferences, model: MainViewModel) {
     var expanded by remember(clip.id) { mutableStateOf(false) }
     Box {
-        if (BuildConfig.MUSIC) {
-            IconButton(onClick = { expanded = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Opcje utworu")
-            }
-        } else {
-            TextButton(onClick = { expanded = true }) { Text("•••") }
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = if (BuildConfig.MUSIC) "Opcje utworu" else "Opcje filmu")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            val actions = listOf(
-                (if (preferences.saved.any { it.id == clip.id }) "Usuń z zapisanych" else "Zapisz") to { model.save(clip) },
-                "Dodaj do kolejki" to { model.play(clip, true) },
-                (if (clip.channelKey in preferences.followed) "Usuń priorytet kanału" else "Więcej z tego kanału") to { model.follow(clip) },
-                "Nie polecaj kanału" to { model.block(clip) },
-                "Zezwalaj na Shorts tego kanału" to { model.allowShorts(clip) },
-            )
+            val actions = buildList<Pair<String, () -> Unit>> {
+                if (BuildConfig.MUSIC) {
+                    val label = if (preferences.saved.any { it.id == clip.id }) "Usuń z zapisanych" else "Zapisz"
+                    add(label to { model.save(clip) })
+                } else {
+                    add("Odtwórz jednorazowo" to { model.play(clip, once = true) })
+                }
+                add("Dodaj do kolejki" to { model.play(clip, queue = true) })
+                val follow = if (clip.channelKey in preferences.followed) "Usuń priorytet kanału" else "Więcej z tego kanału"
+                add(follow to { model.follow(clip) })
+                add("Nie polecaj kanału" to { model.block(clip) })
+                add("Zezwalaj na Shorts tego kanału" to { model.allowShorts(clip) })
+            }
             actions.forEach { (label, action) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = {
                     expanded = false
@@ -341,7 +241,7 @@ internal fun ClipActions(clip: Clip, preferences: Preferences, model: MainViewMo
 }
 
 @Composable
-private fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
+internal fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
     var topics by remember(preferences.topics) { mutableStateOf(preferences.topics.joinToString(", ")) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         UpdatePanel()

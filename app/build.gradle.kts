@@ -22,6 +22,8 @@ android {
         create("video") {
             dimension = "client"
             applicationIdSuffix = ".video"
+            versionCode = 7
+            versionName = "0.2.4"
             resValue("string", "app_name", "MyTube")
             buildConfigField("boolean", "MUSIC", "false")
         }
