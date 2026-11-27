@@ -59,7 +59,12 @@ pub fn request(input: Value) -> Result<Value, String> {
             "subscriptions"
         }
         "playlists" => {
-            params.extend([("part","snippet,contentDetails"),("mine","true")]);
+            params.push(("part", "snippet,contentDetails"));
+            if resource_id.is_empty() {
+                params.push(("mine", "true"));
+            } else {
+                params.push(("id", resource_id));
+            }
             "playlists"
         }
         "playlist" => {

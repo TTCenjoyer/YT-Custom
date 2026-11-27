@@ -34,6 +34,7 @@ data class Preferences(
     val blockSmallAi: Boolean = true,
     val autoplay: Boolean = BuildConfig.MUSIC,
     val darkMode: Boolean = true,
+    val pinnedPlaylistIds: List<String> = emptyList(),
 )
 
 fun normalized(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)

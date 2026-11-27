@@ -48,6 +48,11 @@ class PreferenceStore(context: Context) {
             blockSmallAi = data.optBoolean("blockSmallAi", defaults.blockSmallAi),
             autoplay = data.optBoolean("autoplay", defaults.autoplay),
             darkMode = data.optBoolean("darkMode", defaults.darkMode),
+            pinnedPlaylistIds = data.optJSONArray("pinnedPlaylistIds")?.let { ids ->
+                (0 until ids.length()).mapNotNull { index ->
+                    (ids.opt(index) as? String)?.takeIf(String::isNotBlank)
+                }.distinct()
+            }.orEmpty(),
         )
     }.getOrElse { Preferences() }
 
@@ -66,6 +71,7 @@ class PreferenceStore(context: Context) {
         put("blockSmallAi", prefs.blockSmallAi)
         put("autoplay", prefs.autoplay)
         put("darkMode", prefs.darkMode)
+        if (BuildConfig.MUSIC) put("pinnedPlaylistIds", JSONArray(prefs.pinnedPlaylistIds))
     }
 }
 

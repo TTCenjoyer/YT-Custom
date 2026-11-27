@@ -46,6 +46,8 @@ data class ScreenState(
     val accountBusy: Boolean = false,
     val accountTitle: String = "",
     val accountId: String = "",
+    val pinnedPlaylistItems: Map<String, AccountItem> = emptyMap(),
+    val returnToMusicHome: Boolean = false,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -55,6 +57,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val controller = MutableStateFlow<MediaController?>(null)
     val accountStatus = app.account.state
     private var accountJob: Job? = null
+    private var pinnedPlaylistJob: Job? = null
+    private var musicSettingsBackTab = "home"
     private var activityVisible = true
     private var browseJob: Job? = null
     private var inspectJob: Job? = null
@@ -99,9 +103,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.account.state.collect { status ->
                 if (!status.connected) {
                     accountJob?.cancel()
-                    mutable.update { it.copy(accountItems = emptyList(), accountNext = "", accountBusy = false) }
-                } else if (state.value.libraryKind != "saved") {
-                    loadAccount(state.value.libraryKind, state.value.accountId, state.value.accountTitle)
+                    pinnedPlaylistJob?.cancel()
+                    mutable.update { it.copy(accountItems = emptyList(), accountNext = "", accountBusy = false,
+                        pinnedPlaylistItems = emptyMap()) }
+                } else {
+                    val screen = state.value
+                    if (screen.libraryKind != "saved") {
+                        loadAccount(screen.libraryKind, screen.accountId, screen.accountTitle)
+                    }
+                    if (BuildConfig.MUSIC) refreshPinnedPlaylists()
                 }
             }
         }
@@ -148,14 +158,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun showPlayer(show: Boolean) = mutable.update { it.copy(showPlayer = show) }
 
     fun tab(tab: String) {
+        if (BuildConfig.MUSIC && tab == "settings" && state.value.tab != "settings") {
+            musicSettingsBackTab = state.value.tab
+        }
         if (tab == "home") home()
         else mutable.update { it.copy(tab = tab) }
     }
 
+    fun closeMusicSettings() = tab(musicSettingsBackTab)
+
     fun library(kind: String) {
         accountJob?.cancel()
         mutable.update { it.copy(libraryKind = kind, accountId = "", accountTitle = "",
-            accountItems = emptyList(), accountNext = "", accountBusy = false) }
+            accountItems = emptyList(), accountNext = "", accountBusy = false, returnToMusicHome = false) }
         if (kind != "saved") loadAccount(kind)
     }
 
@@ -167,7 +182,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun accountBack() = library(if (state.value.libraryKind == "channel") "subscriptions" else "playlists")
+    fun accountBack() {
+        val screen = state.value
+        if (screen.returnToMusicHome) {
+            library("saved")
+            home()
+        } else {
+            library(if (screen.libraryKind == "channel") "subscriptions" else "playlists")
+        }
+    }
+
+    fun openPinnedPlaylist(id: String) {
+        val title = state.value.pinnedPlaylistItems[id]?.title.orEmpty().ifBlank { "Playlista" }
+        mutable.update { it.copy(tab = "library", returnToMusicHome = true) }
+        loadAccount("playlist", id, title)
+    }
+
+    fun togglePlaylistPin(item: AccountItem) {
+        if (item.id in app.preferences.state.value.pinnedPlaylistIds) {
+            removePlaylistPin(item.id)
+        } else if (app.account.state.value.connected) {
+            app.preferences.update { it.copy(pinnedPlaylistIds = it.pinnedPlaylistIds + item.id) }
+            mutable.update { it.copy(pinnedPlaylistItems = it.pinnedPlaylistItems + (item.id to item)) }
+        }
+    }
+
+    fun removePlaylistPin(id: String) {
+        app.preferences.update { it.copy(pinnedPlaylistIds = it.pinnedPlaylistIds - id) }
+        mutable.update { it.copy(pinnedPlaylistItems = it.pinnedPlaylistItems - id) }
+    }
+
+    fun refreshPinnedPlaylists() {
+        val ids = app.preferences.state.value.pinnedPlaylistIds
+        if (ids.isEmpty() || !app.account.state.value.connected) return
+        pinnedPlaylistJob?.cancel()
+        pinnedPlaylistJob = viewModelScope.launch {
+            for (group in ids.chunked(50)) {
+                val previews = try {
+                    app.account.load("playlists", group.joinToString(",")).items
+                } catch (error: java.io.IOException) {
+                    break
+                }
+                val activeIds = app.preferences.state.value.pinnedPlaylistIds
+                val items = previews.filter { it.id in activeIds }.associateBy { it.id }
+                mutable.update { screen ->
+                    val title = items[screen.accountId]?.title?.takeIf(String::isNotBlank) ?: screen.accountTitle
+                    screen.copy(pinnedPlaylistItems = screen.pinnedPlaylistItems - group.toSet() + items,
+                        accountTitle = title)
+                }
+            }
+        }
+    }
 
     fun accountMore() {
         val screen = state.value
@@ -177,10 +242,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadAccount(kind: String, id: String = "", title: String = "", next: String = "") {
-        if (!app.account.state.value.connected) return
         accountJob?.cancel()
+        val connected = app.account.state.value.connected
         mutable.update { it.copy(libraryKind = kind, accountId = id, accountTitle = title,
-            accountBusy = true, accountItems = if (next.isEmpty()) emptyList() else it.accountItems) }
+            accountBusy = connected, accountNext = next,
+            accountItems = if (next.isEmpty()) emptyList() else it.accountItems) }
+        if (!connected) return
         accountJob = viewModelScope.launch {
             try {
                 val page = app.account.load(kind, id, next)
@@ -193,13 +260,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun disconnectAccount() = app.account.disconnect()
+    fun disconnectAccount() {
+        app.account.disconnect()
+        if (BuildConfig.MUSIC) {
+            app.preferences.update { it.copy(pinnedPlaylistIds = emptyList()) }
+            if (state.value.returnToMusicHome) library("playlists")
+        }
+    }
 
     fun home() {
         browseJob?.cancel()
         inspectJob?.cancel()
         batch = null
-        mutable.update { it.copy(tab = "home", busy = true, hasMore = false) }
+        val clearResults = BuildConfig.MUSIC && state.value.tab != "home"
+        if (clearResults) raw = emptyList()
+        mutable.update { it.copy(tab = "home", busy = true, hasMore = false,
+            clips = if (clearResults) emptyList() else it.clips) }
         browseJob = viewModelScope.launch {
             val queries = RecommendationEngine.queries(app.preferences.state.value)
             if (queries.isEmpty()) {
@@ -306,6 +382,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             player.setMediaItem(item)
             player.prepare()
             player.play()
+        }
+    }
+
+    fun playRandom() {
+        val screen = state.value
+        val currentId = screen.current?.id
+        val clip = screen.clips.filter { it.id != currentId }.randomOrNull()
+            ?: (screen.preferences.saved + screen.preferences.history.map(WatchEntry::clip))
+                .distinctBy(Clip::id)
+                .filter { it.id != currentId && RecommendationEngine.visible(it, screen.preferences) }
+                .randomOrNull()
+        if (clip != null) {
+            play(clip)
+        } else {
+            val message = if (screen.busy) "Poczekaj, aż wczytają się polecane utwory."
+                else "Brak innych utworów do wylosowania."
+            mutable.update { it.copy(message = message) }
         }
     }
 
