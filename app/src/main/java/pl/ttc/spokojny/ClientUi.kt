@@ -90,7 +90,7 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
                     UpdateBanner()
-                    Text(if (BuildConfig.MUSIC) "Spokojna Muzyka" else "Spokojny Video",
+                    Text(androidx.compose.ui.res.stringResource(R.string.app_name),
                         style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Jednorazowo", modifier = Modifier.weight(1f))

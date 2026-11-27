@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStart() {
         super.onStart()
+        (application as ClientApplication).account.restore()
         if (::model.isInitialized) model.setVideoVisible(true)
         lifecycleScope.launch { (application as ClientApplication).updater.check() }
     }

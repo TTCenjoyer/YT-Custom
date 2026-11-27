@@ -12,8 +12,8 @@ android {
         applicationId = "pl.ttc.spokojny"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.1"
+        versionCode = 5
+        versionName = "0.2.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -22,13 +22,13 @@ android {
         create("video") {
             dimension = "client"
             applicationIdSuffix = ".video"
-            resValue("string", "app_name", "Spokojny Video")
+            resValue("string", "app_name", "MyTube")
             buildConfigField("boolean", "MUSIC", "false")
         }
         create("music") {
             dimension = "client"
             applicationIdSuffix = ".music"
-            resValue("string", "app_name", "Spokojna Muzyka")
+            resValue("string", "app_name", "MyTube Music")
             buildConfigField("boolean", "MUSIC", "true")
         }
     }

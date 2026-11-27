@@ -4,6 +4,7 @@ import android.accounts.Account
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.result.IntentSenderRequest
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -12,6 +13,13 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +27,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 data class AccountStatus(
     val connected: Boolean = false,
@@ -44,10 +54,61 @@ data class AccountPage(val items: List<AccountItem>, val next: String)
 class YouTubeAccount(private val context: Context) {
     private val mutable = MutableStateFlow(AccountStatus())
     val state = mutable.asStateFlow()
-    private var accessToken: String? = null
-    private var account: Account? = null
+    @Volatile private var accessToken: String? = null
+    @Volatile private var account: Account? = null
+    @Volatile private var tokenTime = 0L
+    private val remembered = context.getSharedPreferences("youtube-account-v1", Context.MODE_PRIVATE)
+    private val jobs = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refresh = Mutex()
+    private var lastRestore = -30_000L
     private val generation = AtomicLong()
     private val scope = Scope("https://www.googleapis.com/auth/youtube.readonly")
+
+    fun restore() {
+        if (!remembered.getBoolean("restore", true) || state.value.busy) return
+        if (accessToken != null && SystemClock.elapsedRealtime() - tokenTime < 45 * 60_000L) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRestore < 30_000L) return
+        lastRestore = now
+        val session = generation.get()
+        if (!state.value.connected) mutable.value = AccountStatus(busy = true, message = "Przywracam połączenie z YouTube…")
+        jobs.launch {
+            try {
+                token()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation.get() == session) {
+                    if (error.message == "GOOGLE_RECONNECT") requireConnection() else fail(error)
+                }
+            }
+        }
+    }
+
+    private suspend fun token(rejected: String? = null): String = refresh.withLock {
+        val existing = accessToken
+        if (existing != null && existing != rejected && SystemClock.elapsedRealtime() - tokenTime < 45 * 60_000L) return@withLock existing
+        if (!remembered.getBoolean("restore", true)) throw kotlinx.coroutines.CancellationException("Account disconnected")
+        val session = generation.get()
+        val client = Identity.getAuthorizationClient(context)
+        if (rejected != null && rejected == existing) {
+            client.clearToken(ClearTokenRequest.builder().setToken(rejected).build()).accountResult()
+        }
+        val result = client.authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(scope)).build()).accountResult()
+        if (generation.get() != session) throw kotlinx.coroutines.CancellationException("Account changed")
+        if (result.hasResolution() || result.accessToken.isNullOrBlank() || scope.scopeUri !in result.grantedScopes) {
+            throw IOException("GOOGLE_RECONNECT")
+        }
+        accept(result)
+        accessToken ?: throw IOException("GOOGLE_RECONNECT")
+    }
+
+    private fun requireConnection() {
+        generation.incrementAndGet()
+        accessToken = null
+        account = null
+        mutable.value = AccountStatus(message = "Google wymaga potwierdzenia dostępu. Połącz konto ponownie.")
+    }
 
     fun connect(activity: Activity, launch: (IntentSenderRequest) -> Unit) {
         if (state.value.busy) return
@@ -87,6 +148,8 @@ class YouTubeAccount(private val context: Context) {
         }
         generation.incrementAndGet()
         accessToken = token
+        tokenTime = SystemClock.elapsedRealtime()
+        remembered.edit().putBoolean("restore", true).apply()
         account = result.toGoogleSignInAccount()?.account
         mutable.value = AccountStatus(connected = true, message = "Połączono z YouTube. Dostęp tylko do odczytu.")
     }
@@ -101,6 +164,7 @@ class YouTubeAccount(private val context: Context) {
         val selected = account
         val token = accessToken
         val session = generation.incrementAndGet()
+        remembered.edit().putBoolean("restore", false).apply()
         accessToken = null
         account = null
         mutable.value = AccountStatus(message = "Odłączono konto od aplikacji.")
@@ -116,27 +180,45 @@ class YouTubeAccount(private val context: Context) {
     }
 
     suspend fun load(kind: String, id: String = "", page: String = ""): AccountPage = withContext(Dispatchers.IO) {
-        val token = accessToken ?: throw IOException("Połącz konto YouTube.")
-        val session = generation.get()
         try {
-            val data = RustCore.execute(JSONObject().put("operation", "account").put("token", token)
-                .put("kind", kind).put("id", id).put("page", page)).getJSONObject("data")
-            if (generation.get() != session) throw kotlinx.coroutines.CancellationException("Account changed")
-            val items = data.getJSONArray("items")
-            AccountPage((0 until items.length()).map { index ->
-                val item = items.getJSONObject(index)
-                AccountItem(item.getString("id"), item.optString("title"), item.optString("thumbnail"),
-                    item.optString("channel"), item.optString("channelId"),
-                    if (item.isNull("count")) null else item.getInt("count"), item.optString("videoId"))
-            }, data.optString("next"))
+            val current = token()
+            try {
+                fetch(current, kind, id, page)
+            } catch (error: IOException) {
+                if (error.message != "AUTH_REQUIRED") throw error
+                fetch(token(rejected = current), kind, id, page)
+            }
         } catch (error: IOException) {
-            if (error.message == "AUTH_REQUIRED" && generation.get() == session) {
-                accessToken = null
-                Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(token).build())
-                mutable.value = AccountStatus(message = "Sesja wygasła. Połącz konto ponownie.")
-                throw IOException("Sesja konta wygasła. Połącz konto ponownie.")
+            if (error.message == "GOOGLE_RECONNECT" || error.message == "AUTH_REQUIRED") {
+                requireConnection()
+                throw IOException("Google wymaga potwierdzenia dostępu. Połącz konto ponownie.")
             }
             throw error
         }
     }
+
+    private fun fetch(token: String, kind: String, id: String, page: String): AccountPage {
+        val session = generation.get()
+        val data = try {
+            RustCore.execute(JSONObject().put("operation", "account").put("token", token)
+                .put("kind", kind).put("id", id).put("page", page)).getJSONObject("data")
+        } catch (error: IOException) {
+            if (generation.get() != session) throw kotlinx.coroutines.CancellationException("Account changed")
+            throw error
+        }
+        if (generation.get() != session) throw kotlinx.coroutines.CancellationException("Account changed")
+        val items = data.getJSONArray("items")
+        return AccountPage((0 until items.length()).map { index ->
+            val item = items.getJSONObject(index)
+            AccountItem(item.getString("id"), item.optString("title"), item.optString("thumbnail"),
+                item.optString("channel"), item.optString("channelId"),
+                if (item.isNull("count")) null else item.getInt("count"), item.optString("videoId"))
+        }, data.optString("next"))
+    }
+}
+
+private suspend fun <T> Task<T>.accountResult(): T = suspendCancellableCoroutine { continuation ->
+    addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
+    addOnFailureListener { if (continuation.isActive) continuation.resumeWithException(it) }
+    addOnCanceledListener { continuation.cancel() }
 }

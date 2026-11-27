@@ -2,8 +2,10 @@
 
 Dwie osobne aplikacje na Androida 8 lub nowszego, zbudowane ze wspólnego kodu.
 
-- **Spokojny Video** odtwarza filmy i dźwięk.
-- **Spokojna Muzyka** korzysta z wyszukiwania utworów YouTube Music i odtwarzania audio.
+- **MyTube** odtwarza filmy i dźwięk.
+- **MyTube Music** korzysta z wyszukiwania utworów YouTube Music i odtwarzania audio.
+
+Od wersji 0.2.2 aplikacje nazywają się MyTube i MyTube Music oraz mają czerwone ikony odtwarzania. Zapamiętują połączenie konta i automatycznie odnawiają wcześniej udzielony dostęp Google przy uruchomieniu. Odłącz konto wyłącza automatykę. Ponowne potwierdzenie jest potrzebne, jeśli Google wymaga interakcji. Pakiety i podpis pozostają zgodne z poprzednimi wersjami. Nazwy plików APK zachowują dotychczasowe prefiksy, aby działał aktualizator starszych instalacji.
 
 ## Funkcje
 

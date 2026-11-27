@@ -1,12 +1,12 @@
 # Prywatność YT-Custom
 
-Dotyczy aplikacji Spokojny Video i Spokojna Muzyka od wersji 0.2.0.
+Dotyczy aplikacji MyTube i MyTube Music (wcześniej Spokojny Video i Spokojna Muzyka).
 
 Ustawienia, zainteresowania, lokalna historia, zapisane nagrania oraz blokowane i wyróżnione kanały są przechowywane na urządzeniu. Tryb jednorazowy pomija zapis nowych odtworzeń do lokalnej historii. Usunięcie danych aplikacji w ustawieniach Androida usuwa dane lokalne.
 
 Opcjonalne połączenie z Google prosi wyłącznie o odczyt danych YouTube (`youtube.readonly`). Token trafia z usług Google Play do pamięci aplikacji i służy do bezpośrednich zapytań HTTPS do oficjalnego YouTube Data API: odczytu subskrypcji, playlist, elementów playlist i danych kanałów. Token nie jest zapisywany przez naszą aplikację na dysku ani wysyłany do serwera autora. Usługi Google Play niezależnie zarządzają kontem i zgodą Google. Aplikacja nie otrzymuje hasła Google.
 
-Listy konta pozostają w pamięci procesu. Wybranie Odłącz usuwa je z interfejsu, usuwa token lokalny i podejmuje próbę cofnięcia dostępu Google. Zgodę można także usunąć w [ustawieniach połączeń konta Google](https://myaccount.google.com/connections). Po wygaśnięciu sesji aplikacja poprosi o ponowne połączenie. Nie zapisujemy kopii biblioteki na serwerze.
+Listy konta pozostają w pamięci procesu. Wybranie Odłącz usuwa je z interfejsu, usuwa token lokalny i podejmuje próbę cofnięcia dostępu Google. Zgodę można także usunąć w [ustawieniach połączeń konta Google](https://myaccount.google.com/connections). Od wersji 0.2.2 aplikacja zapamiętuje lokalnie wybór automatycznego łączenia i odnawia wcześniej udzielony dostęp przez usługi Google Play przy starcie oraz po wygaśnięciu tokenu. Nie zapisuje tokenu na dysku. Odłącz wyłącza automatyczne łączenie. Jeśli Google wymaga ponownej zgody, aplikacja poprosi o połączenie konta. Nie zapisujemy kopii biblioteki na serwerze.
 
 Wyszukiwanie, miniatury i publiczne strumienie są pobierane z usług YouTube/Google przez NewPipe Extractor i biblioteki Androida. Dostawcy tych usług otrzymują niezbędne zapytania i adres IP. Lokalne wykluczenie nagrania z rekomendacji nie ukrywa zapytań sieciowych przed dostawcą internetu ani serwisem YouTube.
 
