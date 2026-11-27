@@ -7,6 +7,8 @@ Dwie osobne aplikacje na Androida 8 lub nowszego, zbudowane ze wspólnego kodu.
 
 ## Funkcje
 
+- Tryb ciemny domyślnie włączony w obu aplikacjach. Przełącznik **Ustawienia → Wygląd → Tryb ciemny** działa od razu, a wybór jest zapamiętywany osobno dla Video i Music.
+
 - Natywny odtwarzacz Media3 z usługą odtwarzania w tle, sterowaniem na ekranie blokady i obsługą słuchawek.
 - Bez reklamowego odtwarzacza YouTube. Publiczne strumienie pobiera NewPipe Extractor. Żądania do znanych domen reklamowych są blokowane.
 - Lokalne polecenia oparte na zainteresowaniach, priorytetach kanałów i historii. Lista ogranicza powtarzanie tego samego kanału.

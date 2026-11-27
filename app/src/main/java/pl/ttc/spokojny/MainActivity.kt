@@ -5,7 +5,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -15,17 +19,31 @@ class MainActivity : ComponentActivity() {
         (application as ClientApplication).account.finish(it.data)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
+        val preferences = (application as ClientApplication).preferences
+        setTheme(if (preferences.state.value.darkMode) R.style.Theme_Spokojny else R.style.Theme_Spokojny_Light)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        updateSystemBars(preferences.state.value.darkMode)
         model = ViewModelProvider(this)[MainViewModel::class.java]
-        setContent { ClientUi(model, onConnectAccount = {
-            (application as ClientApplication).account.connect(this, authorize::launch)
-        }) }
+        setContent {
+            val prefs by preferences.state.collectAsStateWithLifecycle()
+            SideEffect { updateSystemBars(prefs.darkMode) }
+            ClientUi(model, onConnectAccount = {
+                (application as ClientApplication).account.connect(this, authorize::launch)
+            })
+        }
         handle(intent)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
+    }
+    private fun updateSystemBars(dark: Boolean) {
+        enableEdgeToEdge(
+            statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = if (dark) SystemBarStyle.dark(0xFF101411.toInt())
+                else SystemBarStyle.light(0xFFF5F6F2.toInt(), 0xFF101411.toInt()),
+        )
     }
     private fun handle(intent: Intent?) {
         if (intent?.getBooleanExtra("updates", false) == true) model.tab("settings")

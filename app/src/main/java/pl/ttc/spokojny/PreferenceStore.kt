@@ -47,6 +47,7 @@ class PreferenceStore(context: Context) {
             hideAi = data.optBoolean("hideAi", defaults.hideAi),
             blockSmallAi = data.optBoolean("blockSmallAi", defaults.blockSmallAi),
             autoplay = data.optBoolean("autoplay", defaults.autoplay),
+            darkMode = data.optBoolean("darkMode", defaults.darkMode),
         )
     }.getOrElse { Preferences() }
 
@@ -64,6 +65,7 @@ class PreferenceStore(context: Context) {
         put("hideAi", prefs.hideAi)
         put("blockSmallAi", prefs.blockSmallAi)
         put("autoplay", prefs.autoplay)
+        put("darkMode", prefs.darkMode)
     }
 }
 

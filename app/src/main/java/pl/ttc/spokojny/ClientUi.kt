@@ -31,9 +31,27 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val player by model.controller.collectAsStateWithLifecycle()
     val account by model.accountStatus.collectAsStateWithLifecycle()
-    val accent = if (BuildConfig.MUSIC) Color(0xFF73517A) else Color(0xFF19644F)
-    val colors = lightColorScheme(primary = accent, background = Color(0xFFF5F6F2),
-        surface = Color(0xFFFCFDF9), secondaryContainer = accent.copy(alpha = .12f))
+    val colors = if (state.preferences.darkMode) {
+        darkColorScheme(
+            primary = if (BuildConfig.MUSIC) Color(0xFFE2B7E9) else Color(0xFF8BD5B6),
+            onPrimary = if (BuildConfig.MUSIC) Color(0xFF44234D) else Color(0xFF003829),
+            primaryContainer = if (BuildConfig.MUSIC) Color(0xFF5C3A64) else Color(0xFF16513F),
+            onPrimaryContainer = if (BuildConfig.MUSIC) Color(0xFFFBD7FF) else Color(0xFFA6F2D1),
+            secondary = Color(0xFFBBCAC0), onSecondary = Color(0xFF26352D),
+            secondaryContainer = Color(0xFF35483D), onSecondaryContainer = Color(0xFFD7E8DC),
+            background = Color(0xFF101411), onBackground = Color(0xFFE1E5DF),
+            surface = Color(0xFF171C18), onSurface = Color(0xFFE1E5DF),
+            surfaceVariant = Color(0xFF414942), onSurfaceVariant = Color(0xFFC1C9C0),
+            surfaceDim = Color(0xFF101411), surfaceBright = Color(0xFF353B36),
+            surfaceContainerLowest = Color(0xFF0B0F0C), surfaceContainerLow = Color(0xFF191E1A),
+            surfaceContainer = Color(0xFF1D221E), surfaceContainerHigh = Color(0xFF272D28),
+            surfaceContainerHighest = Color(0xFF323833), outline = Color(0xFF8B958C),
+        )
+    } else {
+        val accent = if (BuildConfig.MUSIC) Color(0xFF73517A) else Color(0xFF19644F)
+        lightColorScheme(primary = accent, background = Color(0xFFF5F6F2),
+            surface = Color(0xFFFCFDF9), secondaryContainer = accent.copy(alpha = .12f))
+    }
     MaterialTheme(colorScheme = colors) {
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(state.message) {
@@ -271,6 +289,10 @@ private fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
     var topics by remember(preferences.topics) { mutableStateOf(preferences.topics.joinToString(", ")) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         UpdatePanel()
+        Text("Wygląd", style = MaterialTheme.typography.titleLarge)
+        SettingSwitch("Tryb ciemny", preferences.darkMode) { checked ->
+            model.preferences { it.copy(darkMode = checked) }
+        }
         Text("Twoje polecenia", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(value = topics, onValueChange = { topics = it },
             label = { Text("Zainteresowania, oddzielone przecinkami") }, modifier = Modifier.fillMaxWidth())

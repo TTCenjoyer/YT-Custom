@@ -33,6 +33,7 @@ data class Preferences(
     val hideAi: Boolean = true,
     val blockSmallAi: Boolean = true,
     val autoplay: Boolean = BuildConfig.MUSIC,
+    val darkMode: Boolean = true,
 )
 
 fun normalized(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
