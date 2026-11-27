@@ -6,3 +6,5 @@ local.properties
 *.keystore
 *.apk
 *.aab
+rust-core/target/
+app/src/main/jniLibs/

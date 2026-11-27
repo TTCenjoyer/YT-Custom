@@ -40,6 +40,12 @@ data class ScreenState(
     val position: Long = 0,
     val duration: Long = 0,
     val message: String? = null,
+    val libraryKind: String = "saved",
+    val accountItems: List<AccountItem> = emptyList(),
+    val accountNext: String = "",
+    val accountBusy: Boolean = false,
+    val accountTitle: String = "",
+    val accountId: String = "",
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -47,6 +53,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val mutable = MutableStateFlow(ScreenState(preferences = app.preferences.state.value))
     val state = mutable.asStateFlow()
     val controller = MutableStateFlow<MediaController?>(null)
+    val accountStatus = app.account.state
+    private var accountJob: Job? = null
     private var activityVisible = true
     private var browseJob: Job? = null
     private var inspectJob: Job? = null
@@ -87,6 +95,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mutable.update { it.copy(message = "Nie udało się uruchomić odtwarzacza.") }
             }
         }, androidx.core.content.ContextCompat.getMainExecutor(application))
+        viewModelScope.launch {
+            app.account.state.collect { status ->
+                if (!status.connected) {
+                    accountJob?.cancel()
+                    mutable.update { it.copy(accountItems = emptyList(), accountNext = "", accountBusy = false) }
+                } else if (state.value.libraryKind != "saved") {
+                    loadAccount(state.value.libraryKind, state.value.accountId, state.value.accountTitle)
+                }
+            }
+        }
         viewModelScope.launch {
             app.preferences.state.collect { prefs ->
                 mutable.update { it.copy(preferences = prefs) }
@@ -133,6 +151,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (tab == "home") home()
         else mutable.update { it.copy(tab = tab) }
     }
+
+    fun library(kind: String) {
+        accountJob?.cancel()
+        mutable.update { it.copy(libraryKind = kind, accountId = "", accountTitle = "",
+            accountItems = emptyList(), accountNext = "", accountBusy = false) }
+        if (kind != "saved") loadAccount(kind)
+    }
+
+    fun openAccountItem(item: AccountItem) {
+        when (state.value.libraryKind) {
+            "subscriptions" -> loadAccount("channel", item.id, item.title)
+            "playlists" -> loadAccount("playlist", item.id, item.title)
+            else -> play(item.clip())
+        }
+    }
+
+    fun accountBack() = library(if (state.value.libraryKind == "channel") "subscriptions" else "playlists")
+
+    fun accountMore() {
+        val screen = state.value
+        if (screen.accountNext.isNotEmpty() && !screen.accountBusy) {
+            loadAccount(screen.libraryKind, screen.accountId, screen.accountTitle, screen.accountNext)
+        }
+    }
+
+    private fun loadAccount(kind: String, id: String = "", title: String = "", next: String = "") {
+        if (!app.account.state.value.connected) return
+        accountJob?.cancel()
+        mutable.update { it.copy(libraryKind = kind, accountId = id, accountTitle = title,
+            accountBusy = true, accountItems = if (next.isEmpty()) emptyList() else it.accountItems) }
+        accountJob = viewModelScope.launch {
+            try {
+                val page = app.account.load(kind, id, next)
+                mutable.update { it.copy(accountBusy = false, accountNext = page.next,
+                    accountItems = (if (next.isEmpty()) page.items else it.accountItems + page.items).distinctBy { item -> item.id }) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutable.update { it.copy(accountBusy = false, message = error.message ?: "Nie udało się pobrać biblioteki YouTube.") }
+            }
+        }
+    }
+
+    fun disconnectAccount() = app.account.disconnect()
 
     fun home() {
         browseJob?.cancel()

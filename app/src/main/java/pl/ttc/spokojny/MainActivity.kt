@@ -11,11 +11,16 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: MainViewModel
+    private val authorize = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) {
+        (application as ClientApplication).account.finish(it.data)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         model = ViewModelProvider(this)[MainViewModel::class.java]
-        setContent { ClientUi(model) }
+        setContent { ClientUi(model, onConnectAccount = {
+            (application as ClientApplication).account.connect(this, authorize::launch)
+        }) }
         handle(intent)
     }
     override fun onNewIntent(intent: Intent) {

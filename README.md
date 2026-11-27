@@ -15,7 +15,13 @@ Dwie osobne aplikacje na Androida 8 lub nowszego, zbudowane ze wspólnego kodu.
 - Czarno-białe miniatury oraz Shorts tylko od wybranych kanałów.
 - Filtrowanie oznaczonych treści AI. Przy mniej niż 100 000 wyświetleń kanał może być automatycznie wyłączany z lokalnych poleceń.
 
-Ustawienia, zapisane nagrania i historia są osobne dla obu aplikacji. Aplikacje korzystają z publicznych treści bez logowania do Google. Lokalne blokowanie kanałów dotyczy tych aplikacji. Oznaczenia AI pochodzą z deklaracji twórcy i etykiet YouTube, więc nieoznaczone materiały mogą pozostać widoczne.
+Ustawienia, zapisane nagrania i historia są osobne dla obu aplikacji. Publiczne treści działają bez logowania. Od wersji 0.2.0 opcjonalne połączenie konta Google udostępnia natywne listy subskrypcji i playlist przez oficjalne YouTube Data API. Wybierz **Biblioteka → Połącz konto**, następnie **Subskrypcje** lub **Playlisty**. Dostęp jest tylko do odczytu; aplikacje nie zmieniają subskrypcji, playlist ani historii konta YouTube. Odtwarzanie prywatnych filmów nie jest obsługiwane.
+
+Google nie udostępnia spersonalizowanej strony głównej przez to API. Polecenia działają lokalnie na podstawie ustawień i historii tej aplikacji. Rdzeń rekomendacji, filtrowania i komunikacji z YouTube Data API napisano w **Rust**, a interfejs, zgoda Google i odtwarzanie w tle korzystają z Kotlin i bibliotek Androida.
+
+Konfiguracja Google jest w trybie testowym: logowanie jest dostępne dla dodanych testerów. Szczegóły budowania i rejestracji własnego podpisu opisano w [OAUTH-SETUP.md](OAUTH-SETUP.md). Zasady obsługi danych znajdują się w [PRIVACY.md](PRIVACY.md).
+
+Lokalne blokowanie kanałów dotyczy tych aplikacji. Oznaczenia AI pochodzą z deklaracji twórcy i etykiet YouTube, więc nieoznaczone materiały mogą pozostać widoczne.
 
 Publiczny dostęp do YouTube może być czasowo ograniczany przez serwis. Ekstraktor wymaga aktualizacji, gdy zmienia się sposób dostarczania danych lub strumieni. Sponsorowane fragmenty nagrane wewnątrz filmu pozostają częścią filmu.
 
@@ -33,9 +39,11 @@ Po pierwszym uruchomieniu zmień zainteresowania w ustawieniach. Menu nagrania p
 
 ## Budowanie
 
-Potrzebne są JDK 17 lub 21, Android SDK 35 i Build Tools 35.0.0. Ustaw `ANDROID_HOME` na katalog SDK.
+Potrzebne są JDK 17 lub 21, Android SDK 35, Build Tools 35.0.0, Android NDK r27c lub nowszy oraz aktualny Rust stable i Cargo. Ustaw `ANDROID_HOME` na katalog SDK, a `ANDROID_NDK_HOME` na katalog NDK. Cargo musi być w PATH (lub ustaw zmienną `CARGO` na ścieżkę do pliku wykonywalnego). Na Windows potrzebny jest także linker zgodny z wybranym hostem Rust: MSVC Build Tools dla toolchainu MSVC albo linker GNU dla toolchainu GNU.
 
 ```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo test --manifest-path rust-core/Cargo.toml --locked
 ./gradlew assembleVideoDebug assembleMusicDebug
 ./gradlew testVideoDebugUnitTest testMusicDebugUnitTest
 ```

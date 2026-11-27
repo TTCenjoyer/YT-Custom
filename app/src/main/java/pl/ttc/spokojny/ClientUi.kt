@@ -27,9 +27,10 @@ import kotlinx.coroutines.launch
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun ClientUi(model: MainViewModel) {
+fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val player by model.controller.collectAsStateWithLifecycle()
+    val account by model.accountStatus.collectAsStateWithLifecycle()
     val accent = if (BuildConfig.MUSIC) Color(0xFF73517A) else Color(0xFF19644F)
     val colors = lightColorScheme(primary = accent, background = Color(0xFFF5F6F2),
         surface = Color(0xFFFCFDF9), secondaryContainer = accent.copy(alpha = .12f))
@@ -56,6 +57,7 @@ fun ClientUi(model: MainViewModel) {
                     }
                     NavigationBar {
                         listOf("home" to "Dla Ciebie", "search" to "Szukaj", "library" to "Zapisane", "settings" to "Ustawienia")
+                            .map { (key, label) -> key to if (key == "library") "Biblioteka" else label }
                             .forEach { (key, label) ->
                                 NavigationBarItem(selected = state.tab == key, onClick = {
                                     model.showPlayer(false); model.tab(key)
@@ -111,8 +113,21 @@ fun ClientUi(model: MainViewModel) {
                     }
                 }
                 if (state.tab == "settings" && !state.showPlayer) {
-                    item { SettingsPanel(state.preferences, model) }
+                    item {
+                        AccountPanel(account, onConnectAccount, model::disconnectAccount)
+                        SettingsPanel(state.preferences, model)
+                    }
                 } else if (!state.showPlayer) {
+                    if (state.tab == "library") item {
+                        AccountPanel(account, onConnectAccount, model::disconnectAccount)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("saved" to "Zapisane", "subscriptions" to "Subskrypcje", "playlists" to "Playlisty")
+                                .forEach { (key, label) ->
+                                    FilterChip(selected = state.libraryKind == key, onClick = { model.library(key) },
+                                        label = { Text(label) })
+                                }
+                        }
+                    }
                     if (state.tab == "search") item {
                         OutlinedTextField(value = state.query, onValueChange = model::query,
                             label = { Text(if (BuildConfig.MUSIC) "Utwór, wykonawca lub link" else "Szukaj lub wklej link") },
@@ -126,8 +141,39 @@ fun ClientUi(model: MainViewModel) {
                         }
                     }
                     if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    val clips = if (state.tab == "library") state.preferences.saved else state.clips
-                    if (clips.isEmpty() && !state.busy) item {
+                    val accountLibrary = state.tab == "library" && state.libraryKind != "saved"
+                    if (accountLibrary) {
+                        item {
+                            if (state.libraryKind in listOf("playlist", "channel")) {
+                                TextButton(onClick = model::accountBack) { Text("Wróć do listy") }
+                                Text(state.accountTitle, style = MaterialTheme.typography.titleLarge)
+                            }
+                            if (state.accountBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (account.connected && state.accountItems.isEmpty() && !state.accountBusy) {
+                                Text("Brak elementów do wyświetlenia.", modifier = Modifier.padding(vertical = 12.dp))
+                            }
+                        }
+                        items(state.accountItems, key = { it.id }) { item ->
+                            if (state.libraryKind in listOf("playlist", "channel")) {
+                                ClipCard(item.clip(), state.preferences, false, model)
+                            } else {
+                                Card(Modifier.fillMaxWidth().clickable { model.openAccountItem(item) }) {
+                                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Artwork(item.thumbnail, state.preferences.grayscale, Modifier.size(60.dp))
+                                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                            Text(item.title, fontWeight = FontWeight.SemiBold)
+                                            item.count?.let { Text("$it nagrań", style = MaterialTheme.typography.bodySmall) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (state.accountNext.isNotBlank()) item {
+                            OutlinedButton(onClick = model::accountMore, enabled = !state.accountBusy) { Text("Wczytaj kolejne") }
+                        }
+                    }
+                    val clips = if (accountLibrary) emptyList() else if (state.tab == "library") state.preferences.saved else state.clips
+                    if (clips.isEmpty() && !state.busy && !accountLibrary) item {
                         Text(if (state.tab == "library") "Tutaj pojawią się zapisane nagrania."
                         else "Wyszukaj coś lub zmień zainteresowania w ustawieniach.",
                             modifier = Modifier.padding(vertical = 24.dp))
@@ -140,6 +186,24 @@ fun ClientUi(model: MainViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AccountPanel(status: AccountStatus, connect: () -> Unit, disconnect: () -> Unit) {
+    val links = androidx.compose.ui.platform.LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+        Text("Konto YouTube", style = MaterialTheme.typography.titleLarge)
+        Text(status.message, style = MaterialTheme.typography.bodySmall)
+        Text("Odczyt subskrypcji i playlist przez YouTube API. Polecenia pozostają lokalne.", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { links.openUri("https://github.com/TTCenjoyer/YT-Custom/blob/main/PRIVACY.md") }) {
+            Text("Prywatność i dane konta")
+        }
+        if (status.connected) {
+            TextButton(onClick = disconnect) { Text("Odłącz konto") }
+        } else {
+            Button(onClick = connect, enabled = !status.busy) { Text("Połącz konto Google") }
         }
     }
 }
