@@ -23,6 +23,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -68,6 +69,7 @@ fun ClientUi(model: MainViewModel) {
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
+                    UpdateBanner()
                     Text(if (BuildConfig.MUSIC) "Spokojna Muzyka" else "Spokojny Video",
                         style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -143,6 +145,21 @@ fun ClientUi(model: MainViewModel) {
 }
 
 @Composable
+private fun UpdateBanner() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val updater = (context.applicationContext as ClientApplication).updater
+    val state by updater.state.collectAsStateWithLifecycle()
+    if (state.phase == "ready") {
+        Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Aktualizacja " + state.version + " jest gotowa", modifier = Modifier.weight(1f))
+                TextButton(onClick = updater::install) { Text("Zainstaluj") }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Artwork(url: String, grayscale: Boolean, modifier: Modifier) {
     AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
         colorFilter = if (grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
@@ -189,6 +206,7 @@ private fun ClipCard(clip: Clip, preferences: Preferences, recommendation: Boole
 private fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
     var topics by remember(preferences.topics) { mutableStateOf(preferences.topics.joinToString(", ")) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        UpdatePanel()
         Text("Twoje polecenia", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(value = topics, onValueChange = { topics = it },
             label = { Text("Zainteresowania, oddzielone przecinkami") }, modifier = Modifier.fillMaxWidth())
@@ -228,6 +246,31 @@ private fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
             }
         }
         Text("NewPipe Extractor · GPL-3.0-or-later", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun UpdatePanel() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val updater = (context.applicationContext as ClientApplication).updater
+    val state by updater.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Aktualizacje · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleLarge)
+        SettingSwitch("Automatyczne aktualizacje przez Wi-Fi", state.automatic, updater::automatic)
+        Text(state.message, style = MaterialTheme.typography.bodySmall)
+        if (state.phase == "downloading") {
+            LinearProgressIndicator(progress = { (state.progress ?: 0) / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+        if (state.phase == "ready") {
+            Button(onClick = updater::install) { Text("Zainstaluj " + state.version) }
+        } else {
+            OutlinedButton(onClick = { scope.launch { updater.check(manual = true) } },
+                enabled = state.phase !in listOf("checking", "downloading")) {
+                Text(if (state.phase == "wifi") "Pobierz teraz" else "Sprawdź teraz")
+            }
+        }
+        HorizontalDivider()
     }
 }
 

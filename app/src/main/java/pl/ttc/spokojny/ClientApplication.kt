@@ -10,6 +10,8 @@ class ClientApplication : Application() {
         private set
     lateinit var repository: YoutubeRepository
         private set
+    lateinit var updater: AppUpdater
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -17,5 +19,7 @@ class ClientApplication : Application() {
         NewPipe.init(downloader, Localization("pl", "PL"), ContentCountry("PL"))
         preferences = PreferenceStore(this)
         repository = YoutubeRepository(downloader, preferences)
+        updater = AppUpdater(this)
+        updater.start()
     }
 }
