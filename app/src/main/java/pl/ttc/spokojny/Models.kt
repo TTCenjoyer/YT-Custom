@@ -22,7 +22,8 @@ data class Clip(
 data class WatchEntry(val clip: Clip, val time: Long)
 
 data class Preferences(
-    val topics: List<String> = if (BuildConfig.MUSIC) listOf("jazz", "lofi", "rock") else listOf("nauka", "historia", "technologia"),
+    val topics: List<String> = emptyList(),
+    val interestSetupComplete: Boolean = false,
     val followed: Map<String, String> = emptyMap(),
     val blocked: Map<String, String> = emptyMap(),
     val saved: List<Clip> = emptyList(),

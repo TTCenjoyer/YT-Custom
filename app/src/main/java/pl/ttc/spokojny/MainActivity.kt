@@ -24,12 +24,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         updateSystemBars(preferences.state.value.darkMode)
         model = ViewModelProvider(this)[MainViewModel::class.java]
+        val setup = ViewModelProvider(this)[InterestSetupViewModel::class.java]
         setContent {
             val prefs by preferences.state.collectAsStateWithLifecycle()
             SideEffect { updateSystemBars(prefs.darkMode) }
-            ClientUi(model, onConnectAccount = {
+            val connect = {
                 (application as ClientApplication).account.connect(this, authorize::launch)
-            })
+            }
+            if (!prefs.interestSetupComplete) {
+                InterestOnboarding(setup, prefs.darkMode, connect) {
+                    model.clearMessage()
+                    model.home()
+                }
+            } else ClientUi(model, onConnectAccount = connect)
         }
         handle(intent)
     }

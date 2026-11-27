@@ -281,7 +281,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (queries.isEmpty()) {
                 raw = emptyList()
                 mutable.update { it.copy(busy = false, clips = emptyList(),
-                    message = "Dodaj zainteresowania w ustawieniach, aby otrzymywać polecenia.") }
+                    message = "Wyszukaj coś, aby zacząć. Zainteresowania możesz dodać później w ustawieniach.") }
                 return@launch
             }
             val results = queries.take(4).map { query ->

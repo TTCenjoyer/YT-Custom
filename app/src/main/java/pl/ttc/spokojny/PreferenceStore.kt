@@ -28,10 +28,39 @@ class PreferenceStore(context: Context) {
     fun forget(id: String) = update { prefs -> prefs.copy(history = prefs.history.filterNot { it.clip.id == id }) }
 
     private fun read(): Preferences = runCatching {
-        val defaults = Preferences()
-        val data = JSONObject(disk.getString("data", "{}") ?: "{}")
-        defaults.copy(
-            topics = data.optJSONArray("topics")?.strings() ?: defaults.topics,
+        preferencesFromJson(JSONObject(disk.getString("data", "{}") ?: "{}"))
+    }.getOrElse { Preferences() }
+
+    private fun serialize(prefs: Preferences) = JSONObject().apply {
+        put("topics", JSONArray(prefs.topics))
+        put("interestSetupComplete", prefs.interestSetupComplete)
+        put("followed", JSONObject(prefs.followed))
+        put("blocked", JSONObject(prefs.blocked))
+        put("saved", JSONArray(prefs.saved.map { it.json() }))
+        put("history", JSONArray(prefs.history.map {
+            JSONObject().put("clip", it.clip.json()).put("time", it.time)
+        }))
+        put("shortChannels", JSONArray(prefs.shortChannels.toList()))
+        put("hideShorts", prefs.hideShorts)
+        put("grayscale", prefs.grayscale)
+        put("hideAi", prefs.hideAi)
+        put("blockSmallAi", prefs.blockSmallAi)
+        put("autoplay", prefs.autoplay)
+        put("darkMode", prefs.darkMode)
+        if (BuildConfig.MUSIC) put("pinnedPlaylistIds", JSONArray(prefs.pinnedPlaylistIds))
+    }
+}
+
+internal fun preferencesFromJson(data: JSONObject): Preferences {
+    val defaults = Preferences()
+    val storedTopics = data.optJSONArray("topics")?.strings().orEmpty()
+    // Recognize only untouched defaults from versions before onboarding existed.
+    val legacyDefault = !data.has("interestSetupComplete") && storedTopics in listOf(
+        listOf("jazz", "lofi", "rock"), listOf("nauka", "historia", "technologia"))
+    val topics = if (legacyDefault) emptyList() else storedTopics
+    return defaults.copy(
+            topics = topics,
+            interestSetupComplete = data.optBoolean("interestSetupComplete", topics.isNotEmpty()),
             followed = data.optJSONObject("followed")?.stringMap().orEmpty(),
             blocked = data.optJSONObject("blocked")?.stringMap().orEmpty(),
             saved = data.optJSONArray("saved")?.clips().orEmpty(),
@@ -54,25 +83,6 @@ class PreferenceStore(context: Context) {
                 }.distinct()
             }.orEmpty(),
         )
-    }.getOrElse { Preferences() }
-
-    private fun serialize(prefs: Preferences) = JSONObject().apply {
-        put("topics", JSONArray(prefs.topics))
-        put("followed", JSONObject(prefs.followed))
-        put("blocked", JSONObject(prefs.blocked))
-        put("saved", JSONArray(prefs.saved.map { it.json() }))
-        put("history", JSONArray(prefs.history.map {
-            JSONObject().put("clip", it.clip.json()).put("time", it.time)
-        }))
-        put("shortChannels", JSONArray(prefs.shortChannels.toList()))
-        put("hideShorts", prefs.hideShorts)
-        put("grayscale", prefs.grayscale)
-        put("hideAi", prefs.hideAi)
-        put("blockSmallAi", prefs.blockSmallAi)
-        put("autoplay", prefs.autoplay)
-        put("darkMode", prefs.darkMode)
-        if (BuildConfig.MUSIC) put("pinnedPlaylistIds", JSONArray(prefs.pinnedPlaylistIds))
-    }
 }
 
 fun Clip.json(): JSONObject = JSONObject().apply {

@@ -7,6 +7,12 @@ Dwie osobne aplikacje na Androida 8 lub nowszego, zbudowane ze wspólnego kodu.
 
 Od wersji 0.2.2 aplikacje nazywają się MyTube i MyTube Music oraz mają czerwone ikony odtwarzania. Zapamiętują połączenie konta i automatycznie odnawiają wcześniej udzielony dostęp Google przy uruchomieniu. Odłącz konto wyłącza automatykę. Ponowne potwierdzenie jest potrzebne, jeśli Google wymaga interakcji. Pakiety i podpis pozostają zgodne z poprzednimi wersjami. Nazwy plików APK zachowują dotychczasowe prefiksy, aby działał aktualizator starszych instalacji.
 
+## Pierwsze uruchomienie
+
+Od wersji 0.2.5 obie aplikacje zaczynają bez presetowych zainteresowań. Pierwszy ekran pozwala pobrać subskrypcje YouTube i wybrać kanały, wpisać własne zainteresowania albo pominąć konfigurację. Wybrane kanały dostają lokalny priorytet, a ich nazwy stają się hasłami do poleceń. Import wymaga połączenia z kontem i obsługuje wszystkie strony subskrypcji. Pominięcie zapisuje pustą listę i nie blokuje wyszukiwania. Wybór jest zapamiętywany osobno dla obu aplikacji.
+
+Przy aktualizacji stare, niezmienione zestawy domyślne są usuwane i pojawia się ekran wyboru. Własne zapisane zainteresowania są zachowywane. Tematy można później zmienić w ustawieniach.
+
 ## Funkcje
 
 - Tryb ciemny domyślnie włączony w obu aplikacjach. Przełącznik **Ustawienia → Wygląd → Tryb ciemny** działa od razu, a wybór jest zapamiętywany osobno dla Video i Music.
