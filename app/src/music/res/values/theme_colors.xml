@@ -1,0 +1,5 @@
+<resources>
+    <color name="client_background_dark">#0C0C0D</color>
+    <color name="client_background_light">#FAF8F8</color>
+    <color name="client_window_accent">#B51A34</color>
+</resources>

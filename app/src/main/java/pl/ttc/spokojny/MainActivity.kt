@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -45,15 +46,20 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
     private fun updateSystemBars(dark: Boolean) {
+        val transparent = android.graphics.Color.TRANSPARENT
+        val darkNavigationScrim = if (BuildConfig.MUSIC) musicColorScheme(dark = true).surfaceContainer.toArgb()
+            else transparent
+        val navigationBar = if (dark) {
+            SystemBarStyle.dark(darkNavigationScrim)
+        } else {
+            val lightNavigationScrim = if (BuildConfig.MUSIC) musicColorScheme(dark = false).surfaceContainer.toArgb()
+                else transparent
+            SystemBarStyle.light(lightNavigationScrim, darkNavigationScrim)
+        }
         enableEdgeToEdge(
-            statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = when {
-                !BuildConfig.MUSIC && dark -> SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                !BuildConfig.MUSIC -> SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                dark -> SystemBarStyle.dark(0xFF101411.toInt())
-                else -> SystemBarStyle.light(0xFFF5F6F2.toInt(), 0xFF101411.toInt())
-            },
+            statusBarStyle = if (dark) SystemBarStyle.dark(transparent)
+                else SystemBarStyle.light(transparent, transparent),
+            navigationBarStyle = navigationBar,
         )
     }
     private fun handle(intent: Intent?) {

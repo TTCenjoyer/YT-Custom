@@ -20,9 +20,13 @@ fun InterestOnboarding(model: InterestSetupViewModel, dark: Boolean, connect: ()
     val state by model.state.collectAsStateWithLifecycle()
     val account by model.account.collectAsStateWithLifecycle()
     var manual by rememberSaveable { mutableStateOf("") }
-    val primary = if (BuildConfig.MUSIC) Color(0xFFE2B7E9) else Color(0xFF8BD5B6)
-    val colors = if (dark) darkColorScheme(primary = primary, background = Color(0xFF101411), surface = Color(0xFF171C18))
-        else lightColorScheme(primary = if (BuildConfig.MUSIC) Color(0xFF73517A) else Color(0xFF19644F))
+    val colors = if (BuildConfig.MUSIC) {
+        musicColorScheme(dark)
+    } else if (dark) {
+        darkColorScheme(primary = Color(0xFF8BD5B6), background = Color(0xFF101411), surface = Color(0xFF171C18))
+    } else {
+        lightColorScheme(primary = Color(0xFF19644F))
+    }
     BackHandler(state.mode != "choice") { model.choose("choice") }
     MaterialTheme(colorScheme = colors) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

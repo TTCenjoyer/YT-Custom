@@ -1,13 +1,17 @@
 <resources>
+    <color name="client_background_dark">#101411</color>
+    <color name="client_background_light">#F5F6F2</color>
+    <color name="client_window_accent">#19644F</color>
+
     <style name="Theme.Spokojny" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#101411</item>
-        <item name="android:colorAccent">#19644F</item>
+        <item name="android:windowBackground">@color/client_background_dark</item>
+        <item name="android:colorAccent">@color/client_window_accent</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
     <style name="Theme.Spokojny.Light" parent="Theme.Spokojny">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">#F5F6F2</item>
+        <item name="android:windowBackground">@color/client_background_light</item>
     </style>
 </resources>

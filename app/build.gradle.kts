@@ -30,8 +30,8 @@ android {
         create("music") {
             dimension = "client"
             applicationIdSuffix = ".music"
-            versionCode = 8
-            versionName = "0.2.5"
+            versionCode = 9
+            versionName = "0.2.6"
             resValue("string", "app_name", "MyTube Music")
             buildConfigField("boolean", "MUSIC", "true")
         }

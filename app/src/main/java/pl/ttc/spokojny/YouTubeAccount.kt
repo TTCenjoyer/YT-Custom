@@ -33,7 +33,8 @@ import kotlin.coroutines.resumeWithException
 data class AccountStatus(
     val connected: Boolean = false,
     val busy: Boolean = false,
-    val message: String = "Połącz konto, aby zobaczyć subskrypcje i playlisty YouTube.",
+    val message: String = if (BuildConfig.MUSIC) "Połącz konto, aby zobaczyć swoje playlisty YouTube."
+        else "Połącz konto, aby zobaczyć subskrypcje i playlisty YouTube.",
 )
 
 data class AccountItem(

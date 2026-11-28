@@ -2,8 +2,11 @@ package pl.ttc.spokojny
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,43 +22,51 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 internal fun musicColorScheme(dark: Boolean) = if (dark) {
     darkColorScheme(
-        primary = Color(0xFFE4C5FA), onPrimary = Color(0xFF3A2350),
-        primaryContainer = Color(0xFF493658), onPrimaryContainer = Color(0xFFF1DEFE),
-        secondary = Color(0xFFCEBEDD), onSecondary = Color(0xFF332842),
-        secondaryContainer = Color(0xFF3D304F), onSecondaryContainer = Color(0xFFEDDDFA),
-        background = Color(0xFF17131E), onBackground = Color(0xFFF4ECF8),
-        surface = Color(0xFF1E1826), onSurface = Color(0xFFF4ECF8),
-        surfaceVariant = Color(0xFF413648), onSurfaceVariant = Color(0xFFCFC3D5),
-        surfaceContainerLow = Color(0xFF221B2B), surfaceContainer = Color(0xFF282032),
-        surfaceContainerHigh = Color(0xFF31273D), surfaceContainerHighest = Color(0xFF3B3048),
-        outline = Color(0xFFAC9BB3), outlineVariant = Color(0xFF52455B),
+        primary = Color(0xFFFF5367), onPrimary = Color(0xFF240006),
+        primaryContainer = Color(0xFF561B27), onPrimaryContainer = Color(0xFFFFDADD),
+        secondary = Color(0xFFC9C4C5), onSecondary = Color(0xFF241F20),
+        secondaryContainer = Color(0xFF492027), onSecondaryContainer = Color(0xFFFFDADD),
+        background = Color(0xFF0C0C0D), onBackground = Color(0xFFF7F4F4),
+        surface = Color(0xFF151517), onSurface = Color(0xFFF7F4F4),
+        surfaceVariant = Color(0xFF2D2A2C), onSurfaceVariant = Color(0xFFC5BFC0),
+        surfaceDim = Color(0xFF0C0C0D), surfaceBright = Color(0xFF353233),
+        surfaceContainerLowest = Color(0xFF101011), surfaceContainerLow = Color(0xFF171719),
+        surfaceContainer = Color(0xFF1B1B1D), surfaceContainerHigh = Color(0xFF242426),
+        surfaceContainerHighest = Color(0xFF2D2A2C),
+        outline = Color(0xFF9B9294), outlineVariant = Color(0xFF423B3D),
+        surfaceTint = Color.Transparent, inversePrimary = Color(0xFFB51A34),
     )
 } else {
     lightColorScheme(
-        primary = Color(0xFF684386), onPrimary = Color.White,
-        primaryContainer = Color(0xFFF0DBFC), onPrimaryContainer = Color(0xFF351744),
-        secondary = Color(0xFF665273), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFEEDFF6), onSecondaryContainer = Color(0xFF34243E),
-        background = Color(0xFFFCF8FE), onBackground = Color(0xFF251A2D),
-        surface = Color(0xFFFFFBFF), onSurface = Color(0xFF251A2D),
-        surfaceVariant = Color(0xFFE9DFF0), onSurfaceVariant = Color(0xFF514658),
-        surfaceContainerLow = Color(0xFFF7F0F9), surfaceContainer = Color(0xFFF2EAF5),
-        surfaceContainerHigh = Color(0xFFECE2F0), surfaceContainerHighest = Color(0xFFE6DBEA),
-        outline = Color(0xFF796A82), outlineVariant = Color(0xFFCEC1D4),
+        primary = Color(0xFFB51A34), onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFDADD), onPrimaryContainer = Color(0xFF400713),
+        secondary = Color(0xFF67575A), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFFFE1E4), onSecondaryContainer = Color(0xFF4B252C),
+        background = Color(0xFFFAF8F8), onBackground = Color(0xFF201B1C),
+        surface = Color.White, onSurface = Color(0xFF201B1C),
+        surfaceVariant = Color(0xFFEEE5E6), onSurfaceVariant = Color(0xFF554B4D),
+        surfaceDim = Color(0xFFE1D8D9), surfaceBright = Color.White,
+        surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F3F3),
+        surfaceContainer = Color(0xFFF1EEEE), surfaceContainerHigh = Color(0xFFECE6E7),
+        surfaceContainerHighest = Color(0xFFE5DDDF),
+        outline = Color(0xFF796D6F), outlineVariant = Color(0xFFCFC1C3),
+        surfaceTint = Color.Transparent, inversePrimary = Color(0xFFFF5367),
     )
 }
 
@@ -162,89 +173,184 @@ internal fun MusicBottomBar(state: ScreenState, model: MainViewModel) {
     }
 }
 
-internal fun LazyListScope.musicHome(state: ScreenState, model: MainViewModel, columns: Int) {
-    val pins = state.preferences.pinnedPlaylistIds
-    val browsePlaylists = {
-        model.tab("library")
-        model.library("playlists")
-    }
+private const val MUSIC_GRID_COLUMNS = 3
+private const val MUSIC_PAGE_SIZE = MUSIC_GRID_COLUMNS * MUSIC_GRID_COLUMNS
 
+internal sealed interface MusicHomeTile {
+    data class Playlist(val id: String) : MusicHomeTile
+    data class Track(val clip: Clip) : MusicHomeTile
+    data object OpenPlaylists : MusicHomeTile
+    data object Search : MusicHomeTile
+    data object Empty : MusicHomeTile
+}
+
+internal fun musicHomePages(pinnedIds: List<String>, tracks: Sequence<Clip>): List<List<MusicHomeTile>> {
+    val pins = pinnedIds.distinct()
+    val remainder = pins.size % MUSIC_PAGE_SIZE
+    val spaceForTracks = when {
+        pins.isEmpty() -> MUSIC_PAGE_SIZE
+        remainder == 0 -> 0
+        else -> MUSIC_PAGE_SIZE - remainder
+    }
+    val tiles = buildList<MusicHomeTile> {
+        pins.forEach { add(MusicHomeTile.Playlist(it)) }
+        tracks.distinctBy(Clip::id).take(spaceForTracks).forEach { add(MusicHomeTile.Track(it)) }
+    }
+    return tiles.chunked(MUSIC_PAGE_SIZE).ifEmpty { listOf(emptyList()) }.map { page ->
+        List(MUSIC_PAGE_SIZE) { index ->
+            page.getOrNull(index) ?: when (index - page.size) {
+                0 -> MusicHomeTile.OpenPlaylists
+                1 -> MusicHomeTile.Search
+                else -> MusicHomeTile.Empty
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.musicHome(
+    pages: List<List<MusicHomeTile>>,
+    state: ScreenState,
+    model: MainViewModel,
+) {
+    item(key = "music-shortcuts") {
+        MusicShortcutGrid(pages, state, model)
+    }
     item(key = "music-random") {
-        Button(onClick = model::playRandom, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-            shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
-            Icon(painterResource(R.drawable.music_shuffle), contentDescription = null, modifier = Modifier.size(22.dp))
+        FilledTonalButton(
+            onClick = model::playRandom,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Icon(painterResource(R.drawable.music_shuffle), contentDescription = null,
+                modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             Text("Losowy utwór", modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
-    item(key = "pinned-heading") {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Przypięte playlisty", modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (pins.isNotEmpty()) TextButton(onClick = browsePlaylists) { Text("Playlisty") }
-        }
+}
+
+@Composable
+private fun MusicShortcutGrid(
+    pages: List<List<MusicHomeTile>>,
+    state: ScreenState,
+    model: MainViewModel,
+) {
+    val browsePlaylists = {
+        model.tab("library")
+        model.library("playlists")
     }
-    if (pins.isEmpty()) {
-        item(key = "pinned-empty") {
-            Surface(onClick = browsePlaylists, shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.music_pin), contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Otwórz playlisty", style = MaterialTheme.typography.titleMedium)
-                        Text("Dotknij pinezki obok playlisty w bibliotece.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
+    val pager = rememberPagerState { pages.size }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Na skróty", modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                TextButton(onClick = browsePlaylists) { Text("Playlisty") }
+                IconButton(onClick = {
+                    model.home()
+                    model.refreshPinnedPlaylists()
+                }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Odśwież ekran główny")
                 }
             }
-        }
-    }
-    pins.chunked(columns).forEach { row ->
-        item(key = "pinned-row-${row.first()}") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { id ->
-                    PinnedPlaylistCard(id, state.pinnedPlaylistItems[id], state.preferences.grayscale,
-                        model, Modifier.weight(1f))
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pages[page].chunked(MUSIC_GRID_COLUMNS).forEach { tiles ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tiles.forEach { tile ->
+                                MusicShortcutItem(tile, state, model, browsePlaylists, Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-    }
-    item(key = "music-recommendations") {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Dla Ciebie", modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            IconButton(onClick = { model.home(); model.refreshPinnedPlaylists() }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Odśwież ekran główny")
+            if (pages.size > 1) {
+                val scope = rememberCoroutineScope()
+                val index = pager.currentPage.coerceAtMost(pages.lastIndex)
+                Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(index - 1) } }, enabled = index > 0) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Poprzednia strona kafelków",
+                            modifier = Modifier.size(18.dp))
+                    }
+                    Text("${index + 1} z ${pages.size}", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(index + 1) } },
+                        enabled = index < pages.lastIndex) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Następna strona kafelków",
+                            modifier = Modifier.size(18.dp))
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PinnedPlaylistCard(id: String, item: AccountItem?, grayscale: Boolean,
-                               model: MainViewModel, modifier: Modifier) {
-    val title = item?.title?.takeIf(String::isNotBlank) ?: "Playlista"
-    Surface(onClick = { model.openPinnedPlaylist(id) }, modifier = modifier, shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column {
-            Box {
-                MusicArtwork(item?.thumbnail.orEmpty(), grayscale, Modifier.fillMaxWidth().aspectRatio(1.45f),
-                    corner = 0.dp, playlist = true)
-                PinButton(title, pinned = true, onClick = { model.removePlaylistPin(id) },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+private fun MusicShortcutItem(
+    tile: MusicHomeTile,
+    state: ScreenState,
+    model: MainViewModel,
+    browsePlaylists: () -> Unit,
+    modifier: Modifier,
+) {
+    when (tile) {
+        is MusicHomeTile.Playlist -> {
+            val playlist = state.pinnedPlaylistItems[tile.id]
+            val title = playlist?.title?.takeIf(String::isNotBlank) ?: "Playlista"
+            MusicShortcutTile(title, modifier, onClick = { model.openPinnedPlaylist(tile.id) }) {
+                MusicArtwork(playlist?.thumbnail.orEmpty(), state.preferences.grayscale,
+                    Modifier.matchParentSize(), corner = 0.dp, playlist = true)
+                PinButton(title, pinned = true, onClick = { model.removePlaylistPin(tile.id) },
+                    modifier = Modifier.align(Alignment.TopEnd))
             }
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp))
         }
+        is MusicHomeTile.Track -> {
+            MusicShortcutTile(tile.clip.title, modifier, onClick = { model.play(tile.clip) }) {
+                MusicArtwork(tile.clip.thumbnail, state.preferences.grayscale, Modifier.matchParentSize(), corner = 0.dp)
+                Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    .size(24.dp).background(Color.Black.copy(alpha = .76f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null,
+                        modifier = Modifier.size(16.dp), tint = Color.White)
+                }
+            }
+        }
+        MusicHomeTile.OpenPlaylists -> {
+            MusicShortcutTile("Wybierz playlistę", modifier, browsePlaylists) {
+                Icon(painterResource(R.drawable.music_pin), contentDescription = null,
+                    modifier = Modifier.align(Alignment.Center).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        MusicHomeTile.Search -> {
+            MusicShortcutTile("Znajdź utwór", modifier, onClick = { model.tab("search") }) {
+                Icon(Icons.Rounded.Search, contentDescription = null,
+                    modifier = Modifier.align(Alignment.Center).size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        MusicHomeTile.Empty -> MusicShortcutTile("", modifier) {}
+    }
+}
+
+@Composable
+private fun MusicShortcutTile(
+    title: String,
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+    cover: @Composable BoxScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val action = if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerLow).then(action)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.22f).background(colors.surfaceContainerHigh), content = cover)
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp))
     }
 }
 

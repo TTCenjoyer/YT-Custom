@@ -1,13 +1,10 @@
 package pl.ttc.spokojny
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
@@ -17,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,9 +36,26 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
         }
         val libraryKind = state.libraryKind.takeIf { state.tab == "library" }
         val accountId = state.accountId.takeIf { libraryKind != null }
-        val accountDetail = libraryKind == "playlist" || libraryKind == "channel"
+        val accountDetail = libraryKind == "playlist"
+        val accountLibrary = accountDetail || libraryKind == "playlists"
         val listState = rememberLazyListState()
-        val pinColumns = if (LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
+        val shortcutPages = if (state.tab == "home" && !state.showPlayer) {
+            remember(state.preferences, state.clips) {
+                val prefs = state.preferences
+                val fallback = prefs.saved.asSequence() + prefs.history.asSequence().map(WatchEntry::clip)
+                musicHomePages(prefs.pinnedPlaylistIds, state.clips.asSequence() +
+                    fallback.filter { RecommendationEngine.visible(it, prefs) })
+            }
+        } else emptyList()
+        val clips = when {
+            accountLibrary -> emptyList()
+            libraryKind == "saved" -> state.preferences.saved
+            state.tab == "home" -> remember(state.clips, shortcutPages) {
+                val shownIds = shortcutPages.flatten().filterIsInstance<MusicHomeTile.Track>().map { it.clip.id }.toSet()
+                state.clips.filterNot { it.id in shownIds }
+            }
+            else -> state.clips
+        }
         LaunchedEffect(state.tab, libraryKind, accountId, state.showPlayer) {
             listState.scrollToItem(0)
         }
@@ -97,13 +110,11 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                 } else if (!state.showPlayer) {
                     if (state.tab == "library") item {
                         AccountPanel(account, onConnectAccount, model::disconnectAccount)
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("saved" to "Zapisane", "subscriptions" to "Subskrypcje", "playlists" to "Playlisty")
-                                .forEach { (key, label) ->
-                                    FilterChip(selected = state.libraryKind == key, onClick = { model.library(key) },
-                                        label = { Text(label) })
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = libraryKind == "saved", onClick = { model.library("saved") },
+                                label = { Text("Zapisane") })
+                            FilterChip(selected = accountLibrary, onClick = { model.library("playlists") },
+                                label = { Text("Playlisty") })
                         }
                     }
                     if (state.tab == "search") item {
@@ -113,10 +124,13 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                         Button(onClick = model::search, modifier = Modifier.padding(top = 8.dp)) { Text("Szukaj") }
                     }
                     if (state.tab == "home") {
-                        musicHome(state, model, pinColumns)
+                        musicHome(shortcutPages, state, model)
+                        if (clips.isNotEmpty()) item {
+                            Text("Dla Ciebie", style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        }
                     }
                     if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    val accountLibrary = state.tab == "library" && state.libraryKind != "saved"
                     if (accountLibrary) {
                         item {
                             if (accountDetail) {
@@ -133,28 +147,17 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                         items(state.accountItems, key = { it.id }) { item ->
                             if (accountDetail) {
                                 MusicTrackRow(item.clip(), state.preferences, false, model)
-                            } else if (state.libraryKind == "playlists") {
-                                MusicLibraryPlaylistRow(item, state.preferences, model)
                             } else {
-                                Card(Modifier.fillMaxWidth().clickable { model.openAccountItem(item) }) {
-                                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Artwork(item.thumbnail, state.preferences.grayscale, Modifier.size(60.dp))
-                                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                                            Text(item.title, fontWeight = FontWeight.SemiBold)
-                                            item.count?.let { Text("$it nagrań", style = MaterialTheme.typography.bodySmall) }
-                                        }
-                                    }
-                                }
+                                MusicLibraryPlaylistRow(item, state.preferences, model)
                             }
                         }
                         if (state.accountNext.isNotBlank()) item {
                             OutlinedButton(onClick = model::accountMore, enabled = !state.accountBusy) { Text("Wczytaj kolejne") }
                         }
                     }
-                    val clips = if (accountLibrary) emptyList() else if (state.tab == "library") state.preferences.saved else state.clips
-                    if (clips.isEmpty() && !state.busy && !accountLibrary) item {
-                        Text(if (state.tab == "library") "Tutaj pojawią się zapisane nagrania."
-                        else "Wyszukaj coś lub zmień zainteresowania w ustawieniach.",
+                    if (clips.isEmpty() && !state.busy && !accountLibrary && state.tab != "home") item {
+                        Text(if (libraryKind == "saved") "Tutaj pojawią się zapisane nagrania."
+                        else "Wyszukaj utwór lub wykonawcę.",
                             modifier = Modifier.padding(vertical = 24.dp))
                     }
                     items(clips, key = { it.id }) { clip ->
@@ -175,7 +178,9 @@ internal fun AccountPanel(status: AccountStatus, connect: () -> Unit, disconnect
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
         Text("Konto YouTube", style = MaterialTheme.typography.titleLarge)
         Text(status.message, style = MaterialTheme.typography.bodySmall)
-        Text("Odczyt subskrypcji i playlist przez YouTube API. Polecenia pozostają lokalne.", style = MaterialTheme.typography.bodySmall)
+        val accountFeatures = if (BuildConfig.MUSIC) "Odczyt playlist przez YouTube API."
+            else "Odczyt subskrypcji i playlist przez YouTube API."
+        Text("$accountFeatures Polecenia pozostają lokalne.", style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = { links.openUri("https://github.com/TTCenjoyer/YT-Custom/blob/main/PRIVACY.md") }) {
             Text("Prywatność i dane konta")
         }
