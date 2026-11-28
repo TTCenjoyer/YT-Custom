@@ -82,6 +82,8 @@ class InterestSetupViewModel(application: Application) : AndroidViewModel(applic
 
     fun skip() = finish(emptyList())
 
+    fun useHomeSnapshot() = finish(HomeSnapshotProfile.topics)
+
     fun importTakeout(entries: List<WatchEntry>) {
         importJob?.cancel()
         app.preferences.update { it.copy(topics = mergeTakeoutTopics(it.topics, entries),

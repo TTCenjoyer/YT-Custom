@@ -28,7 +28,15 @@ class PreferenceStore(context: Context) {
     fun forget(id: String) = update { prefs -> prefs.copy(history = prefs.history.filterNot { it.clip.id == id }) }
 
     private fun read(): Preferences = runCatching {
-        preferencesFromJson(JSONObject(disk.getString("data", "{}") ?: "{}"))
+        val existingInstall = disk.contains("data")
+        val parsed = preferencesFromJson(JSONObject(disk.getString("data", "{}") ?: "{}"))
+        if (existingInstall && !disk.getBoolean("home-snapshot-profile-2026-11", false)) {
+            val personalized = parsed.copy(topics = HomeSnapshotProfile.merge(parsed.topics),
+                interestSetupComplete = true)
+            disk.edit().putBoolean("home-snapshot-profile-2026-11", true)
+                .putString("data", serialize(personalized).toString()).apply()
+            personalized
+        } else parsed
     }.getOrElse { Preferences() }
 
     private fun serialize(prefs: Preferences) = JSONObject().apply {

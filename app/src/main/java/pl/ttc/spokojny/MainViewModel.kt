@@ -387,7 +387,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     message = "Wyszukaj coś, aby zacząć. Zainteresowania możesz dodać później w ustawieniach.") }
                 return@launch
             }
-            val results = queries.take(4).map { query ->
+            val results = queries.take(6).map { query ->
                 async { runCatching { app.repository.search(query).clips }.getOrElse {
                     if (it is CancellationException) throw it
                     emptyList()

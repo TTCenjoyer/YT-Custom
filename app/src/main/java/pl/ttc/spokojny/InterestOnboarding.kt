@@ -52,6 +52,9 @@ fun InterestOnboarding(model: InterestSetupViewModel, dark: Boolean, connect: ()
                             OutlinedButton(onClick = { model.choose("manual") }, modifier = Modifier.fillMaxWidth()) {
                                 Text("Wpiszę samodzielnie")
                             }
+                            OutlinedButton(onClick = { model.useHomeSnapshot(); finished() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Wczytaj profil z mojej głównej")
+                            }
                             TakeoutImportUi { entries -> model.importTakeout(entries); finished() }
                             TextButton(onClick = { model.skip(); finished() }, modifier = Modifier.fillMaxWidth()) {
                                 Text("Pomiń na razie")

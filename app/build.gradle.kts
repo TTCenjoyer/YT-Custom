@@ -12,8 +12,8 @@ android {
         applicationId = "pl.ttc.spokojny"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.2.8"
+        versionCode = 13
+        versionName = "0.2.10"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -22,16 +22,16 @@ android {
         create("video") {
             dimension = "client"
             applicationIdSuffix = ".video"
-            versionCode = 11
-            versionName = "0.2.8"
+            versionCode = 13
+            versionName = "0.2.10"
             resValue("string", "app_name", "MyTube")
             buildConfigField("boolean", "MUSIC", "false")
         }
         create("music") {
             dimension = "client"
             applicationIdSuffix = ".music"
-            versionCode = 12
-            versionName = "0.2.9"
+            versionCode = 13
+            versionName = "0.2.10"
             resValue("string", "app_name", "MyTube Music")
             buildConfigField("boolean", "MUSIC", "true")
         }

@@ -15,6 +15,8 @@ Od 0.2.7 można też w pierwszym ekranie lub w ustawieniach zaimportować histor
 
 Od 0.2.8 import rozdziela zdarzenia YouTube i YouTube Music według źródła w eksporcie. Jeśli wcześniejsze MyTube Music dostało zainteresowania z subskrypcji zwykłego YouTube, rozpoznany zestaw zostaje usunięty i pojawia się ponowny wybór.
 
+Wydanie 0.2.10 zawiera jednorazowy profil poleceń wywnioskowany ze zrzutów głównej użytkownika. MyTube wyszukuje między innymi historię, popularnonaukowe filmy, Surviving Mars, musical Hamilton i wywiady; MyTube Music wyszukuje musicale, ich ścieżki dźwiękowe i muzykę klasyczną. Po aktualizacji istniejącej instalacji profil jest dodawany raz, z zachowaniem wcześniejszych zainteresowań. Przy czystej instalacji można go wybrać na pierwszym ekranie. Przycisk w ustawieniach pozwala go ponownie wczytać. Są to lokalne hasła wyszukiwania i priorytety, a nie import spersonalizowanego modelu ani strony głównej YouTube.
+
 ## Playlisty
 
 W wyszukiwarce każdej aplikacji wybierz **Playlisty**, aby znaleźć publiczną listę po nazwie, albo wklej link `youtube.com/playlist?list=…` lub `watch?v=…&list=…`. Kliknięcie wyniku uruchamia nagrania po kolei. Playlisty konta są w Bibliotece po połączeniu Google; kliknięcie nagrania w takiej playliście odtwarza też następne pozycje. Kolejka dobiera kolejne nagrania w tle, a w MyTube pod filmem widać następną część listy. Publiczny ekstraktor nadal nie odtwarza prywatnych filmów.

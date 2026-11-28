@@ -100,7 +100,7 @@ pub fn queries(request: Value) -> Result<Value, String> {
     let queries: Vec<String> = prefs.topics.into_iter()
         .chain(recent.into_iter().take(2).map(|entry| entry.0))
         .filter(|query| !query.trim().is_empty() && seen.insert(query.clone()))
-        .take(6).collect();
+        .take(8).collect();
     Ok(json!(queries))
 }
 
@@ -125,5 +125,10 @@ mod tests {
         let request = json!({"preferences":{"topics":["książki"]},
             "clips":[{"id":"a","title":"Other","channelKey":"a"},{"id":"b","title":"KSIĄŻKI","channelKey":"b"}]});
         assert_eq!(rank(request).unwrap(), json!(["b","a"]));
+    }
+    #[test]
+    fn snapshot_queries_keep_all_six_topics() {
+        let request = json!({"preferences":{"topics":["history","science","games","music","theatre","documentary"]}});
+        assert_eq!(queries(request).unwrap(), json!(["history","science","games","music","theatre","documentary"]));
     }
 }

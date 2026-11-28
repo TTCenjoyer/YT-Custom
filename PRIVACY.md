@@ -4,6 +4,8 @@ Dotyczy aplikacji MyTube i MyTube Music (wcześniej Spokojny Video i Spokojna Mu
 
 Ustawienia, zainteresowania, lokalna historia, zapisane nagrania oraz blokowane i wyróżnione kanały są przechowywane na urządzeniu. Tryb jednorazowy pomija zapis nowych odtworzeń do lokalnej historii. Usunięcie danych aplikacji w ustawieniach Androida usuwa dane lokalne.
 
+Jednorazowy profil z wydania 0.2.10 zawiera ogólne hasła wywnioskowane ze zrzutów strony głównej. Aplikacja zapisuje je jako lokalne zainteresowania; samych zrzutów ani historii konta nie zawiera. Hasła są wysyłane do YouTube tylko przy zwykłym wyszukiwaniu propozycji. Można je edytować lub usunąć w ustawieniach.
+
 Opcjonalny import Google Takeout czyta wskazany ZIP lub `watch-history.json` lokalnie. Do ustawień aplikacji trafia najwyżej 300 ostatnich różnych obejrzanych filmów i nazwy kilku często oglądanych kanałów. Aplikacja nie przesyła archiwum ani jego zawartości na serwer autora. Wyczyszczenie historii i uczenia w ustawieniach usuwa zaimportowaną historię; zaimportowane nazwy kanałów można usunąć z pola zainteresowań.
 MyTube Music wybiera z eksportu zdarzenia oznaczone jako YouTube Music lub pochodzące z `music.youtube.com`; MyTube używa pozostałych zdarzeń YouTube. Każda aplikacja zapisuje wynik osobno.
 

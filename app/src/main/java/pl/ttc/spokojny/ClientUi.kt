@@ -304,6 +304,10 @@ internal fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
             model.preferences { it.copy(topics = topics.split(',').map(String::trim).filter(String::isNotBlank).distinct().take(12)) }
             model.home()
         }) { Text("Zapisz zainteresowania") }
+        OutlinedButton(onClick = {
+            model.preferences { it.copy(topics = HomeSnapshotProfile.merge(it.topics), interestSetupComplete = true) }
+            model.home()
+        }) { Text("Wczytaj profil z mojej głównej") }
         TakeoutImportUi { entries ->
             model.preferences { it.copy(topics = mergeTakeoutTopics(it.topics, entries),
                 history = mergeTakeoutHistory(it.history, entries)) }
