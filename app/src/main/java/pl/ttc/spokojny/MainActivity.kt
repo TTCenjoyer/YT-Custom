@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: MainViewModel
+    private val bridge by lazy { BridgeMigration(this) }
     private val authorize = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) {
         (application as ClientApplication).account.finish(it.data)
     }
@@ -23,6 +24,16 @@ class MainActivity : ComponentActivity() {
         (application as ClientApplication).account.finishSubscription(it.data)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (!BuildConfig.MUSIC) {
+            super.onCreate(savedInstanceState)
+            setContent {
+                val state by bridge.state.collectAsStateWithLifecycle()
+                BridgeMigrationScreen(state, bridge::install, bridge::openNewApp,
+                    retry = { lifecycleScope.launch { bridge.prepareAndOffer() } })
+            }
+            lifecycleScope.launch { bridge.prepareAndOffer() }
+            return
+        }
         val preferences = (application as ClientApplication).preferences
         setTheme(if (preferences.state.value.darkMode) R.style.Theme_Spokojny else R.style.Theme_Spokojny_Light)
         super.onCreate(savedInstanceState)
@@ -50,6 +61,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!BuildConfig.MUSIC) return
         handle(intent)
     }
     private fun updateSystemBars(dark: Boolean) {
@@ -79,11 +91,19 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStart() {
         super.onStart()
+        if (!BuildConfig.MUSIC) {
+            bridge.refresh()
+            return
+        }
         (application as ClientApplication).account.restore()
         if (::model.isInitialized) model.setVideoVisible(true)
         lifecycleScope.launch { (application as ClientApplication).updater.check() }
     }
     override fun onStop() {
+        if (!BuildConfig.MUSIC) {
+            super.onStop()
+            return
+        }
         if (::model.isInitialized) model.setVideoVisible(false)
         super.onStop()
     }
