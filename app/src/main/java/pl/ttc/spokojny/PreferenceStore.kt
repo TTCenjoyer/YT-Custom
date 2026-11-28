@@ -22,7 +22,7 @@ class PreferenceStore(context: Context) {
 
     fun record(clip: Clip) = update { prefs ->
         prefs.copy(history = (listOf(WatchEntry(clip, System.currentTimeMillis())) +
-            prefs.history.filterNot { it.clip.id == clip.id }).take(80))
+            prefs.history.filterNot { it.clip.id == clip.id }).take(300))
     }
 
     fun forget(id: String) = update { prefs -> prefs.copy(history = prefs.history.filterNot { it.clip.id == id }) }

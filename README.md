@@ -11,6 +11,8 @@ Od wersji 0.2.2 aplikacje nazywają się MyTube i MyTube Music oraz mają czerwo
 
 Od wersji 0.2.5 obie aplikacje zaczynają bez presetowych zainteresowań. Pierwszy ekran pozwala pobrać subskrypcje YouTube i wybrać kanały, wpisać własne zainteresowania albo pominąć konfigurację. Wybrane kanały dostają lokalny priorytet, a ich nazwy stają się hasłami do poleceń. Import wymaga połączenia z kontem i obsługuje wszystkie strony subskrypcji. Pominięcie zapisuje pustą listę i nie blokuje wyszukiwania. Wybór jest zapamiętywany osobno dla obu aplikacji.
 
+Od 0.2.7 można też w pierwszym ekranie lub w ustawieniach zaimportować historię oglądania z [Google Takeout](https://takeout.google.com/). W eksporcie YouTube i YouTube Music ustaw format historii na JSON, a następnie wskaż ZIP albo `watch-history.json`. Aplikacja zachowuje najwyżej 300 ostatnich różnych filmów i nadaje pierwszeństwo często oglądanym kanałom. Dane są czytane na telefonie; archiwum nie jest przesyłane do autora aplikacji. Eksport może zawierać prywatne dane, więc nie dodawaj go do publicznego repo. Nie jest to kopia wewnętrznego algorytmu YouTube ani ciągła synchronizacja.
+
 Przy aktualizacji stare, niezmienione zestawy domyślne są usuwane i pojawia się ekran wyboru. Własne zapisane zainteresowania są zachowywane. Tematy można później zmienić w ustawieniach.
 
 ## Funkcje

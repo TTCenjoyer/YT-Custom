@@ -261,6 +261,11 @@ internal fun SettingsPanel(preferences: Preferences, model: MainViewModel) {
             model.preferences { it.copy(topics = topics.split(',').map(String::trim).filter(String::isNotBlank).distinct().take(12)) }
             model.home()
         }) { Text("Zapisz zainteresowania") }
+        TakeoutImportUi { entries ->
+            model.preferences { it.copy(topics = mergeTakeoutTopics(it.topics, entries),
+                history = mergeTakeoutHistory(it.history, entries)) }
+            model.home()
+        }
         SettingSwitch("Czarno-białe miniatury", preferences.grayscale) { checked ->
             model.preferences { it.copy(grayscale = checked) }
         }

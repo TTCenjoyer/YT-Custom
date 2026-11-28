@@ -81,6 +81,13 @@ class InterestSetupViewModel(application: Application) : AndroidViewModel(applic
 
     fun skip() = finish(emptyList())
 
+    fun importTakeout(entries: List<WatchEntry>) {
+        importJob?.cancel()
+        app.preferences.update { it.copy(topics = mergeTakeoutTopics(it.topics, entries),
+            history = mergeTakeoutHistory(it.history, entries), interestSetupComplete = true) }
+        mutable.value = InterestSetupState()
+    }
+
     private fun finish(topics: List<String>) {
         importJob?.cancel()
         app.preferences.update { it.copy(topics = topics, interestSetupComplete = true) }
