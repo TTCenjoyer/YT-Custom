@@ -18,4 +18,13 @@ class TakeoutImportTest {
         val imported = listOf(event("a", "Nauka", 3), event("b", "Nauka", 2), event("c", "Jednorazowe", 1))
         assertEquals(listOf("Nauka", "muzyka"), mergeTakeoutTopics(listOf("muzyka"), imported))
     }
+
+    @Test fun musicAndVideoHistoryStaySeparate() {
+        assertEquals(true, takeoutBelongsToClient("https://music.youtube.com/watch?v=abcdefghijk", emptyList(), true))
+        assertEquals(false, takeoutBelongsToClient("https://music.youtube.com/watch?v=abcdefghijk", emptyList(), false))
+        assertEquals(true, takeoutBelongsToClient("https://www.youtube.com/watch?v=abcdefghijk",
+            listOf("YouTube Music"), true))
+        assertEquals(true, takeoutBelongsToClient("https://www.youtube.com/watch?v=abcdefghijk",
+            listOf("YouTube"), false))
+    }
 }

@@ -65,6 +65,15 @@ fun videoId(value: String): String? {
     return id?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }
 }
 
+fun playlistId(value: String): String? {
+    val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return null
+    if (uri.scheme != "https" || uri.rawUserInfo != null || uri.port != -1 ||
+        uri.host?.lowercase() !in setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")) return null
+    if (uri.path !in setOf("/playlist", "/watch")) return null
+    val id = uri.rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("list=") }?.substringAfter('=')
+    return id?.takeIf { it.length in 2..128 && it.all { char -> char.isLetterOrDigit() || char == '_' || char == '-' } }
+}
+
 object AiSignals {
     private val declaration = Regex(
         "(?:this|the|entire|whole) (?:video|film|music|song|animation) (?:was |is |has been )?" +

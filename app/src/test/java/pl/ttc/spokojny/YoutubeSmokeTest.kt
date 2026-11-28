@@ -8,6 +8,8 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 
 class YoutubeSmokeTest {
     @Test fun publicSearchAndStreams() {
@@ -28,5 +30,19 @@ class YoutubeSmokeTest {
             assertTrue("Media bytes available, HTTP " + it.code, it.isSuccessful)
             assertTrue(it.body!!.byteStream().read() >= 0)
         }
+    }
+
+    @Test fun publicPlaylistSearchAndItems() {
+        if (System.getenv("YT_LIVE_TEST") != "1") return
+        NewPipe.init(OkDownloader(), Localization("pl", "PL"))
+        val service = ServiceList.YouTube
+        val filter = if (BuildConfig.MUSIC) "music_playlists" else "playlists"
+        val handler = service.searchQHFactory.fromQuery("lofi", listOf(filter), "")
+        val hits = SearchInfo.getInfo(service, handler).relatedItems.filterIsInstance<PlaylistInfoItem>()
+        assertTrue("Playlist search has results", hits.isNotEmpty())
+        val id = playlistId(hits.first().url)
+        assertNotNull("Playlist URL has a supported ID", id)
+        val playlist = PlaylistInfo.getInfo(service, "https://www.youtube.com/playlist?list=$id")
+        assertTrue("Playlist has playable entries", playlist.relatedItems.isNotEmpty())
     }
 }

@@ -38,6 +38,7 @@ class InterestSetupViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun choose(mode: String) {
+        if (BuildConfig.MUSIC && mode == "subscriptions") return
         importJob?.cancel()
         mutable.value = InterestSetupState(mode = mode)
         if (mode == "subscriptions" && account.value.connected) loadSubscriptions()

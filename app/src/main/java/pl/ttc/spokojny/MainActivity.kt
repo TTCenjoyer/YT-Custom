@@ -19,6 +19,9 @@ class MainActivity : ComponentActivity() {
     private val authorize = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) {
         (application as ClientApplication).account.finish(it.data)
     }
+    private val authorizeSubscription = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) {
+        (application as ClientApplication).account.finishSubscription(it.data)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         val preferences = (application as ClientApplication).preferences
         setTheme(if (preferences.state.value.darkMode) R.style.Theme_Spokojny else R.style.Theme_Spokojny_Light)
@@ -37,7 +40,11 @@ class MainActivity : ComponentActivity() {
                     model.clearMessage()
                     model.home()
                 }
-            } else ClientUi(model, onConnectAccount = connect)
+            } else ClientUi(model, onConnectAccount = connect,
+                onChangeSubscription = { channelId, subscribe, complete ->
+                    (application as ClientApplication).account.changeSubscription(
+                        this, authorizeSubscription::launch, channelId, subscribe, complete)
+                })
         }
         handle(intent)
     }

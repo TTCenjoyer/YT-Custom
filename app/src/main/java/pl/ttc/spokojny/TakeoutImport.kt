@@ -64,11 +64,19 @@ object TakeoutImport {
         var channel = ""
         var channelUrl = ""
         var time = 0L
+        val products = mutableListOf<String>()
         reader.beginObject()
         while (reader.hasNext()) when (reader.nextName()) {
             "title" -> title = reader.stringOrEmpty()
             "titleUrl" -> url = reader.stringOrEmpty()
             "time" -> time = runCatching { Instant.parse(reader.stringOrEmpty()).toEpochMilli() }.getOrDefault(0)
+            "products" -> {
+                if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                    reader.beginArray()
+                    while (reader.hasNext()) products.add(reader.stringOrEmpty())
+                    reader.endArray()
+                } else reader.skipValue()
+            }
             "subtitles" -> {
                 if (reader.peek() == JsonToken.BEGIN_ARRAY) {
                     reader.beginArray()
@@ -92,6 +100,7 @@ object TakeoutImport {
         }
         reader.endObject()
         val id = videoId(url) ?: return null // Also skips searches and deleted videos.
+        if (!takeoutBelongsToClient(url, products, BuildConfig.MUSIC)) return null
         val cleanTitle = title.replace(Regex("^(Watched|Obejrzano|Oglądano)\\s+", RegexOption.IGNORE_CASE), "").trim()
         if (cleanTitle.isBlank()) return null
         val clip = Clip(id, cleanTitle, channel, channelUrl,
@@ -116,6 +125,12 @@ object TakeoutImport {
             return n
         }
     }
+}
+
+internal fun takeoutBelongsToClient(url: String, products: List<String>, music: Boolean): Boolean {
+    val isMusic = url.startsWith("https://music.youtube.com/") ||
+        products.any { it.contains("YouTube Music", ignoreCase = true) }
+    return isMusic == music
 }
 
 internal fun mergeTakeoutHistory(existing: List<WatchEntry>, imported: List<WatchEntry>): List<WatchEntry> =

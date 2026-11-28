@@ -9,9 +9,15 @@ Od wersji 0.2.2 aplikacje nazywają się MyTube i MyTube Music oraz mają czerwo
 
 ## Pierwsze uruchomienie
 
-Od wersji 0.2.5 obie aplikacje zaczynają bez presetowych zainteresowań. Pierwszy ekran pozwala pobrać subskrypcje YouTube i wybrać kanały, wpisać własne zainteresowania albo pominąć konfigurację. Wybrane kanały dostają lokalny priorytet, a ich nazwy stają się hasłami do poleceń. Import wymaga połączenia z kontem i obsługuje wszystkie strony subskrypcji. Pominięcie zapisuje pustą listę i nie blokuje wyszukiwania. Wybór jest zapamiętywany osobno dla obu aplikacji.
+Od wersji 0.2.5 obie aplikacje zaczynają bez presetowych zainteresowań. W MyTube można wybrać kanały z subskrypcji YouTube, wpisać własne zainteresowania albo pominąć konfigurację. MyTube Music ma osobne zainteresowania i nie pobiera ich z subskrypcji zwykłego YouTube; można je wpisać lub zaimportować historię muzyczną. Pominięcie zapisuje pustą listę i nie blokuje wyszukiwania. Wybór jest zapamiętywany osobno dla obu aplikacji.
 
 Od 0.2.7 można też w pierwszym ekranie lub w ustawieniach zaimportować historię oglądania z [Google Takeout](https://takeout.google.com/). W eksporcie YouTube i YouTube Music ustaw format historii na JSON, a następnie wskaż ZIP albo `watch-history.json`. Aplikacja zachowuje najwyżej 300 ostatnich różnych filmów i nadaje pierwszeństwo często oglądanym kanałom. Dane są czytane na telefonie; archiwum nie jest przesyłane do autora aplikacji. Eksport może zawierać prywatne dane, więc nie dodawaj go do publicznego repo. Nie jest to kopia wewnętrznego algorytmu YouTube ani ciągła synchronizacja.
+
+Od 0.2.8 import rozdziela zdarzenia YouTube i YouTube Music według źródła w eksporcie. Jeśli wcześniejsze MyTube Music dostało zainteresowania z subskrypcji zwykłego YouTube, rozpoznany zestaw zostaje usunięty i pojawia się ponowny wybór.
+
+## Playlisty
+
+W wyszukiwarce każdej aplikacji wybierz **Playlisty**, aby znaleźć publiczną listę po nazwie, albo wklej link `youtube.com/playlist?list=…` lub `watch?v=…&list=…`. Kliknięcie wyniku uruchamia nagrania po kolei. Playlisty konta są w Bibliotece po połączeniu Google; kliknięcie nagrania w takiej playliście odtwarza też następne pozycje. Kolejka dobiera kolejne nagrania w tle, a w MyTube pod filmem widać następną część listy. Publiczny ekstraktor nadal nie odtwarza prywatnych filmów.
 
 Przy aktualizacji stare, niezmienione zestawy domyślne są usuwane i pojawia się ekran wyboru. Własne zapisane zainteresowania są zachowywane. Tematy można później zmienić w ustawieniach.
 
@@ -27,7 +33,7 @@ Przy aktualizacji stare, niezmienione zestawy domyślne są usuwane i pojawia si
 - Czarno-białe miniatury oraz Shorts tylko od wybranych kanałów.
 - Filtrowanie oznaczonych treści AI. Przy mniej niż 100 000 wyświetleń kanał może być automatycznie wyłączany z lokalnych poleceń.
 
-Ustawienia, zapisane nagrania i historia są osobne dla obu aplikacji. Publiczne treści działają bez logowania. Od wersji 0.2.0 opcjonalne połączenie konta Google udostępnia natywne listy subskrypcji i playlist przez oficjalne YouTube Data API. Wybierz **Biblioteka → Połącz konto**, następnie **Subskrypcje** lub **Playlisty**. Dostęp jest tylko do odczytu; aplikacje nie zmieniają subskrypcji, playlist ani historii konta YouTube. Odtwarzanie prywatnych filmów nie jest obsługiwane.
+Ustawienia, zapisane nagrania i historia są osobne dla obu aplikacji. Publiczne treści działają bez logowania. Opcjonalne połączenie konta Google udostępnia natywne listy subskrypcji i playlist przez oficjalne YouTube Data API. Podstawowe połączenie prosi tylko o odczyt. W MyTube przycisk subskrybowania lub anulowania na ekranie kanału wymaga osobnej zgody Google na zarządzanie kontem YouTube; nie jest ona potrzebna do samego odczytu. Aplikacje nie zmieniają playlist ani historii konta YouTube. Odtwarzanie prywatnych filmów nie jest obsługiwane.
 
 Google nie udostępnia spersonalizowanej strony głównej przez to API. Polecenia działają lokalnie na podstawie ustawień i historii tej aplikacji. Rdzeń rekomendacji, filtrowania i komunikacji z YouTube Data API napisano w **Rust**, a interfejs, zgoda Google i odtwarzanie w tle korzystają z Kotlin i bibliotek Androida.
 

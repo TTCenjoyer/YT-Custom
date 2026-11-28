@@ -85,7 +85,8 @@ private enum class VideoPage(val label: String) {
 }
 
 @Composable
-internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
+internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit,
+                     onChangeSubscription: (String, Boolean, (Result<String>) -> Unit) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val player by model.controller.collectAsStateWithLifecycle()
     val account by model.accountStatus.collectAsStateWithLifecycle()
@@ -103,8 +104,10 @@ internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var searchOrigin by rememberSaveable { mutableStateOf(VideoPage.Home) }
     var focusSearch by remember { mutableStateOf(false) }
+    var channelTarget by rememberSaveable { mutableStateOf("") }
 
     fun navigate(destination: VideoPage) {
+        channelTarget = ""
         when (destination) {
             VideoPage.Home -> model.tab("home")
             VideoPage.Subscriptions -> {
@@ -128,6 +131,7 @@ internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
     fun back() {
         when {
             fullscreen -> fullscreen = false
+            channelTarget.isNotBlank() -> channelTarget = ""
             watching -> model.showPlayer(false)
             page == VideoPage.Search -> {
                 if (searchOrigin in listOf(VideoPage.Library, VideoPage.Subscriptions)) model.tab("library")
@@ -147,7 +151,7 @@ internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
             model.clearMessage()
         }
     }
-    BackHandler(watching || page != VideoPage.Home) { back() }
+    BackHandler(channelTarget.isNotBlank() || watching || page != VideoPage.Home) { back() }
     VideoSystemBars(watching && fullscreen)
     MaterialTheme(colorScheme = if (state.preferences.darkMode) videoDark else videoLight) {
         Scaffold(
@@ -156,7 +160,8 @@ internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                 else ScaffoldDefaults.contentWindowInsets,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
-                if (!watching) VideoHeader(
+                if (channelTarget.isNotBlank()) VideoChannelHeader(::back)
+                else if (!watching) VideoHeader(
                     page = page,
                     detailTitle = state.accountTitle.takeIf { accountDetail },
                     privateSession = state.privateSession,
@@ -167,14 +172,22 @@ internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                 )
             },
             bottomBar = {
-                if (!watching && page in videoDestinations) {
+                if ((channelTarget.isNotBlank() || !watching) && page in videoDestinations) {
                     VideoDock(state, page, model) { destination ->
                         if (destination != page || accountDetail) navigate(destination)
                     }
                 }
             },
         ) { padding ->
-            if (watching) {
+            if (channelTarget.isNotBlank()) {
+                VideoChannelPage(channelTarget, account.connected, state.preferences, model,
+                    onConnectAccount, onChangeSubscription,
+                    onPlay = { selected ->
+                        channelTarget = ""
+                        model.play(selected)
+                    },
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding))
+            } else if (watching) {
                 VideoWatch(
                     clip = requireNotNull(state.current),
                     state = state,
@@ -182,6 +195,7 @@ internal fun VideoUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                     model = model,
                     fullscreen = fullscreen,
                     onFullscreen = { fullscreen = !fullscreen },
+                    onOpenChannel = { channelTarget = it },
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
             } else {
@@ -349,18 +363,21 @@ private fun VideoSearch(state: ScreenState, model: MainViewModel, autofocus: Boo
         OutlinedTextField(
             value = state.query, onValueChange = model::query,
             modifier = Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-            label = { Text("Szukaj filmu lub wklej link") }, shape = RoundedCornerShape(14.dp),
+            label = { Text(if (state.searchPlaylists) "Szukaj playlisty lub wklej link" else "Szukaj filmu lub wklej link") },
+            shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
             trailingIcon = {
                 IconButton(onClick = submit, enabled = state.query.isNotBlank()) { Icon(Icons.Rounded.Search, "Szukaj") }
             },
         )
-        FilterChip(
-            selected = state.privateSession, onClick = model::togglePrivate,
-            leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) },
-            label = { Text("Jednorazowo") },
-        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !state.searchPlaylists, onClick = { model.searchMode(false) }, label = { Text("Filmy") })
+            FilterChip(selected = state.searchPlaylists, onClick = { model.searchMode(true) }, label = { Text("Playlisty") })
+            FilterChip(selected = state.privateSession, onClick = model::togglePrivate,
+                leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) },
+                label = { Text("Jednorazowo") })
+        }
         if (state.privateSession) {
             Text("Odtworzenia w tym trybie nie trafiają do historii i poleceń.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -401,7 +418,9 @@ private fun VideoBrowse(page: VideoPage, state: ScreenState, account: AccountSta
                     VideoListMessage(message)
                 }
                 items(state.accountItems, key = { "account-" + it.id }) { item ->
-                    if (accountDetail) VideoCard(item.clip(), state.preferences, model)
+                    if (accountDetail) VideoCard(item.clip(), state.preferences, model,
+                        onPlay = { if (state.libraryKind == "playlist") model.playAccountPlaylistItem(item)
+                            else model.play(item.clip()) })
                     else VideoAccountRow(item, state.preferences.grayscale, model)
                 }
                 if (state.accountNext.isNotBlank()) item(key = "account-more") {
@@ -423,16 +442,31 @@ private fun VideoBrowse(page: VideoPage, state: ScreenState, account: AccountSta
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             val clips = if (page == VideoPage.Library) state.preferences.saved else state.clips
-            if (clips.isEmpty() && (page == VideoPage.Library || !state.busy)) item(key = "browse-empty") {
+            if (clips.isEmpty() && state.playlistHits.isEmpty() && (page == VideoPage.Library || !state.busy)) item(key = "browse-empty") {
                 val message = when (page) {
                     VideoPage.Library -> "Filmy zapisane do obejrzenia później pojawią się tutaj."
-                    VideoPage.Search -> "Wpisz tytuł filmu, nazwę kanału lub wklej link."
+                    VideoPage.Search -> if (state.searchPlaylists) "Wpisz nazwę playlisty lub wklej link."
+                        else "Wpisz tytuł filmu, nazwę kanału lub wklej link."
                     else -> "Brak poleceń do wyświetlenia."
                 }
                 VideoListMessage(message)
             }
             items(clips, key = { "clip-" + it.id }) { clip ->
                 VideoCard(clip, state.preferences, model)
+            }
+            if (page == VideoPage.Search && state.searchPlaylists) {
+                items(state.playlistHits, key = { "playlist-" + it.id }) { hit ->
+                    Surface(onClick = { model.playPublicPlaylist(hit) }, shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            VideoThumbnail(hit.thumbnail, state.preferences.grayscale, Modifier.size(58.dp), corner = 8.dp)
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(hit.title, style = MaterialTheme.typography.titleMedium)
+                                Text(hit.channel, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
             }
             if (page == VideoPage.Search && state.hasMore) item(key = "search-more") {
                 OutlinedButton(onClick = model::more, enabled = !state.busy) { Text("Więcej wyników") }
@@ -467,14 +501,15 @@ private fun VideoAccountRow(item: AccountItem, grayscale: Boolean, model: MainVi
 }
 
 @Composable
-internal fun VideoCard(clip: Clip, preferences: Preferences, model: MainViewModel) {
+internal fun VideoCard(clip: Clip, preferences: Preferences, model: MainViewModel,
+                       onPlay: () -> Unit = { model.play(clip) }) {
     val saved = preferences.saved.any { it.id == clip.id }
     val views = remember(clip.views) { videoViews(clip.views) }
     val subtitle = listOf(clip.channel, views).filter(String::isNotBlank).joinToString(" · ")
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Column(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Odtwórz film") { model.play(clip) }
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Odtwórz film") { onPlay() }
                     .padding(horizontal = 6.dp),
             ) {
                 Box {

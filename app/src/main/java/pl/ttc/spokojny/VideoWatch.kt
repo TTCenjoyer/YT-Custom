@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +71,7 @@ internal fun VideoWatch(
     model: MainViewModel,
     fullscreen: Boolean,
     onFullscreen: () -> Unit,
+    onOpenChannel: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val stageColor = Color(0xFF0B0F16)
@@ -89,7 +91,8 @@ internal fun VideoWatch(
         }
         if (!fullscreen) {
             key(clip.id) {
-                VideoWatchList(clip, state, model, Modifier.weight(1f).widthIn(max = 740.dp).fillMaxWidth())
+                VideoWatchList(clip, state, model, onOpenChannel,
+                    Modifier.weight(1f).widthIn(max = 740.dp).fillMaxWidth())
             }
         }
     }
@@ -231,7 +234,8 @@ private enum class RelatedFilter(val label: String) {
 }
 
 @Composable
-private fun VideoWatchList(clip: Clip, state: ScreenState, model: MainViewModel, modifier: Modifier) {
+private fun VideoWatchList(clip: Clip, state: ScreenState, model: MainViewModel,
+                           onOpenChannel: (String) -> Unit, modifier: Modifier) {
     var filter by rememberSaveable { mutableStateOf(RelatedFilter.Recommended) }
     var attempts by remember { mutableIntStateOf(0) }
     val related by produceState<Result<List<Clip>>?>(null, attempts) {
@@ -260,10 +264,28 @@ private fun VideoWatchList(clip: Clip, state: ScreenState, model: MainViewModel,
         modifier, verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 20.dp),
     ) {
-        item(key = "details") { VideoDetails(clip, state, model) }
+        item(key = "details") { VideoDetails(clip, state, model, onOpenChannel) }
+        if (state.playlistTitle.isNotBlank()) {
+            item(key = "playlist-heading") {
+                Text(state.playlistTitle, Modifier.padding(start = 4.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Kolejne filmy z playlisty odtworzą się automatycznie.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            itemsIndexed(state.playlistUpcoming, key = { index, _ -> "playlist-next-$index" }) { _, upcoming ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(upcoming.thumbnail, state.preferences.grayscale,
+                        Modifier.size(width = 96.dp, height = 54.dp))
+                    Text(upcoming.title, Modifier.padding(start = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         item(key = "related-filters") {
             Column {
-                Text("Następne filmy", Modifier.padding(start = 4.dp).semantics { heading() },
+                Text(if (state.playlistTitle.isNotBlank()) "Podobne filmy" else "Następne filmy",
+                    Modifier.padding(start = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (option in RelatedFilter.entries) {
@@ -292,11 +314,17 @@ private fun VideoWatchList(clip: Clip, state: ScreenState, model: MainViewModel,
 }
 
 @Composable
-private fun VideoDetails(clip: Clip, state: ScreenState, model: MainViewModel) {
+private fun VideoDetails(clip: Clip, state: ScreenState, model: MainViewModel,
+                         onOpenChannel: (String) -> Unit) {
     val context = LocalContext.current
     val saved = state.preferences.saved.any { it.id == clip.id }
     val views = remember(clip.views) { videoViews(clip.views) }
     var showOptions by remember { mutableStateOf(false) }
+    val avatar by produceState("", clip.channelUrl) {
+        value = if (clip.channelUrl.isBlank()) "" else runCatching {
+            model.videoChannelAvatar(clip.channelUrl)
+        }.getOrDefault("")
+    }
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -304,15 +332,13 @@ private fun VideoDetails(clip: Clip, state: ScreenState, model: MainViewModel) {
                 fontWeight = FontWeight.SemiBold)
             if (clip.channel.isNotBlank() || views.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    if (clip.channel.isNotBlank()) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                                Text(clip.channel.take(1).uppercase(), style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        }
-                    }
-                    Column {
+                    if (clip.channel.isNotBlank()) VideoChannelAvatar(avatar, clip.channel,
+                        Modifier.size(42.dp).clickable(
+                            enabled = clip.channelUrl.isNotBlank(), role = Role.Button,
+                            onClickLabel = "Otwórz kanał ${clip.channel}",
+                        ) { onOpenChannel(clip.channelUrl) })
+                    Column(Modifier.clickable(enabled = clip.channelUrl.isNotBlank(),
+                        role = Role.Button) { onOpenChannel(clip.channelUrl) }) {
                         if (clip.channel.isNotBlank()) Text(clip.channel, style = MaterialTheme.typography.titleSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (views.isNotBlank()) Text(views, style = MaterialTheme.typography.bodySmall,

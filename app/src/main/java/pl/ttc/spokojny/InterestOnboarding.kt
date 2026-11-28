@@ -39,11 +39,13 @@ fun InterestOnboarding(model: InterestSetupViewModel, dark: Boolean, connect: ()
                     Text("Jak ustawić Twoje zainteresowania?", style = MaterialTheme.typography.titleLarge)
                     Text("Zaczynasz z pustą listą. Wybór zapisujemy w tej aplikacji; możesz zmienić zainteresowania później w ustawieniach.",
                         style = MaterialTheme.typography.bodyMedium)
+                    if (BuildConfig.MUSIC) Text("MyTube Music ma własne zainteresowania. Nie pobiera ich z subskrypcji zwykłego YouTube.",
+                        style = MaterialTheme.typography.bodyMedium)
                 }
                 when (state.mode) {
                     "choice" -> item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = {
+                            if (!BuildConfig.MUSIC) Button(onClick = {
                                 model.choose("subscriptions")
                                 if (!account.connected && !account.busy) connect()
                             }, modifier = Modifier.fillMaxWidth()) { Text("Pobierz z subskrypcji YouTube") }

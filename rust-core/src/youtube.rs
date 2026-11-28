@@ -107,6 +107,53 @@ fn valid_video_id(value: &str) -> bool {
     value.len() == 11 && value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
+pub fn subscription(input: Value) -> Result<Value, String> {
+    let token = input["token"].as_str().filter(|value| !value.is_empty())
+        .ok_or_else(|| "AUTH_REQUIRED".to_owned())?;
+    let channel_id = input["channelId"].as_str().filter(|id| valid_channel_id(id))
+        .ok_or_else(|| "Niepoprawny identyfikator kanału.".to_owned())?;
+    let action = input["action"].as_str().unwrap_or("");
+    let endpoint = "https://www.googleapis.com/youtube/v3/subscriptions";
+    let api = client()?;
+    let response = match action {
+        "status" => api.get(endpoint).bearer_auth(token).query(&[
+            ("part", "id"), ("mine", "true"), ("forChannelId", channel_id), ("maxResults", "1"),
+        ]).send(),
+        "subscribe" => api.post(endpoint).bearer_auth(token).query(&[("part", "snippet")])
+            .json(&json!({"snippet":{"resourceId":{"kind":"youtube#channel","channelId":channel_id}}}))
+            .send(),
+        "unsubscribe" => {
+            let subscription_id = input["subscriptionId"].as_str()
+                .filter(|id| !id.is_empty() && id.len() < 128 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))
+                .ok_or_else(|| "Nie znaleziono subskrypcji tego kanału.".to_owned())?;
+            api.delete(endpoint).bearer_auth(token).query(&[("id", subscription_id)]).send()
+        }
+        _ => return Err("Nieznana akcja subskrypcji.".to_owned()),
+    }.map_err(|_| "Nie udało się połączyć z YouTube. Sprawdź internet.".to_owned())?;
+    let status = response.status();
+    let body: Value = if status.as_u16() == 204 { json!({}) }
+        else { response.json().map_err(|_| "YouTube zwrócił niepoprawną odpowiedź.".to_owned())? };
+    if !status.is_success() {
+        return Err(match status.as_u16() {
+            401 => "AUTH_REQUIRED".to_owned(),
+            403 if body.to_string().contains("quotaExceeded") =>
+                "Przekroczono dzienny limit YouTube API.".to_owned(),
+            403 => "Google nie udzielił dostępu do zarządzania subskrypcjami.".to_owned(),
+            404 => "Kanał lub subskrypcja nie jest już dostępna.".to_owned(),
+            _ => "Nie udało się zmienić subskrypcji. Spróbuj ponownie.".to_owned(),
+        });
+    }
+    let id = if action == "status" { body["items"][0]["id"].as_str().unwrap_or("") }
+        else if action == "subscribe" { body["id"].as_str().unwrap_or("") }
+        else { "" };
+    Ok(json!({"id":id}))
+}
+
+fn valid_channel_id(id: &str) -> bool {
+    id.len() == 24 && id.starts_with("UC") &&
+        id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +164,10 @@ mod tests {
     #[test]
     fn invalid_kind_is_rejected_before_network() {
         assert!(request(json!({"token":"test","kind":"other"})).is_err());
+    }
+    #[test]
+    fn subscription_rejects_invalid_channel_before_network() {
+        assert_eq!(subscription(json!({"token":"test","channelId":"https://example.com",
+            "action":"subscribe"})).unwrap_err(), "Niepoprawny identyfikator kanału.");
     }
 }

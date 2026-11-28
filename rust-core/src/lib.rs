@@ -12,6 +12,7 @@ pub fn process(input: &str) -> String {
             Some("visible") => recommendations::visible(request),
             Some("queries") => recommendations::queries(request),
             Some("account") => youtube::request(request),
+            Some("subscription") => youtube::subscription(request),
             _ => Err("Nieznane działanie aplikacji.".to_owned()),
         });
     match result {

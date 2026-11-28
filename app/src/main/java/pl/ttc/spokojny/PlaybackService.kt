@@ -32,6 +32,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 
@@ -39,7 +41,7 @@ const val PRIVATE_CURRENT = "pl.ttc.spokojny.PRIVATE_CURRENT"
 const val NEXT_RECOMMENDED = "pl.ttc.spokojny.NEXT_RECOMMENDED"
 const val VIDEO_VISIBLE = "pl.ttc.spokojny.VIDEO_VISIBLE"
 
-fun Clip.mediaItem(privateSession: Boolean): MediaItem = MediaItem.Builder()
+fun Clip.mediaItem(privateSession: Boolean, playlist: Boolean = false): MediaItem = MediaItem.Builder()
     .setMediaId(url)
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.parse(url)).build())
     .setMediaMetadata(MediaMetadata.Builder()
@@ -49,6 +51,7 @@ fun Clip.mediaItem(privateSession: Boolean): MediaItem = MediaItem.Builder()
         .setExtras(Bundle().apply {
             putString("clip", json().toString())
             putBoolean("private", privateSession)
+            putBoolean("playlist", playlist)
         })
         .build())
     .build()
@@ -62,6 +65,7 @@ class PlaybackService : MediaSessionService() {
     private val app get() = application as ClientApplication
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val generation = AtomicLong()
+    private val resolveMutex = Mutex()
     private lateinit var player: ExoPlayer
     private var session: MediaSession? = null
     private val privateIds = mutableSetOf<String>()
@@ -113,6 +117,7 @@ class PlaybackService : MediaSessionService() {
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED && app.preferences.state.value.autoplay &&
+                        player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("playlist") != true &&
                         !hasNextMediaItem()) nextRecommended()
                 }
             })
@@ -147,16 +152,19 @@ class PlaybackService : MediaSessionService() {
             val result = SettableFuture.create<List<MediaItem>>()
             val job = scope.launch {
                 try {
-                    val resolved = mediaItems.map { item ->
-                        val original = item.clip()
-                        val uri = item.requestMetadata.mediaUri?.toString() ?: item.mediaId
-                        val streams = app.repository.resolve(uri, original?.sourceQuery.orEmpty())
-                        streams.clip.mediaItem(item.mediaMetadata.extras?.getBoolean("private") == true)
-                            .buildUpon()
-                            .setUri(streams.primaryUrl)
-                            .setMimeType(streams.primaryMime)
-                            .setTag(streams)
-                            .build()
+                    val resolved = resolveMutex.withLock {
+                        mediaItems.map { item ->
+                            val original = item.clip()
+                            val uri = item.requestMetadata.mediaUri?.toString() ?: item.mediaId
+                            val streams = app.repository.resolve(uri, original?.sourceQuery.orEmpty())
+                            streams.clip.mediaItem(item.mediaMetadata.extras?.getBoolean("private") == true,
+                                item.mediaMetadata.extras?.getBoolean("playlist") == true)
+                                .buildUpon()
+                                .setUri(streams.primaryUrl)
+                                .setMimeType(streams.primaryMime)
+                                .setTag(streams)
+                                .build()
+                        }
                     }
                     result.set(resolved)
                 } catch (error: Exception) {
@@ -190,7 +198,8 @@ class PlaybackService : MediaSessionService() {
                 }
                 NEXT_RECOMMENDED -> {
                     if (player.hasNextMediaItem()) player.seekToNextMediaItem()
-                    else nextRecommended()
+                    else if (player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("playlist") != true)
+                        nextRecommended()
                 }
                 else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }

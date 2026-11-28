@@ -22,9 +22,12 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
-fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
+fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit,
+             onChangeSubscription: (String, Boolean, (Result<String>) -> Unit) -> Unit = { _, _, complete ->
+                 complete(Result.failure(IllegalStateException("Subskrypcje są niedostępne.")))
+             }) {
     if (!BuildConfig.MUSIC) {
-        VideoUi(model, onConnectAccount)
+        VideoUi(model, onConnectAccount, onChangeSubscription)
         return
     }
     val state by model.state.collectAsStateWithLifecycle()
@@ -86,6 +89,8 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                         Text(state.current!!.title, style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(top = 12.dp))
                         Text(state.current!!.channel)
+                        if (state.playlistTitle.isNotBlank()) Text("Z playlisty: ${state.playlistTitle}",
+                            style = MaterialTheme.typography.bodySmall)
                         if (state.loadingPlayer) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 10.dp))
                         Slider(value = state.position.toFloat().coerceIn(0f, state.duration.coerceAtLeast(1).toFloat()),
                             onValueChange = { model.seek(it.toLong()) },
@@ -118,8 +123,14 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                         }
                     }
                     if (state.tab == "search") item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !state.searchPlaylists, onClick = { model.searchMode(false) },
+                                label = { Text("Utwory") })
+                            FilterChip(selected = state.searchPlaylists, onClick = { model.searchMode(true) },
+                                label = { Text("Playlisty") })
+                        }
                         OutlinedTextField(value = state.query, onValueChange = model::query,
-                            label = { Text("Utwór, wykonawca lub link") },
+                            label = { Text(if (state.searchPlaylists) "Nazwa playlisty lub link" else "Utwór, wykonawca lub link") },
                             modifier = Modifier.fillMaxWidth(), singleLine = true)
                         Button(onClick = model::search, modifier = Modifier.padding(top = 8.dp)) { Text("Szukaj") }
                     }
@@ -146,7 +157,8 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                         }
                         items(state.accountItems, key = { it.id }) { item ->
                             if (accountDetail) {
-                                MusicTrackRow(item.clip(), state.preferences, false, model)
+                                MusicTrackRow(item.clip(), state.preferences, false, model,
+                                    onPlay = { model.playAccountPlaylistItem(item) })
                             } else {
                                 MusicLibraryPlaylistRow(item, state.preferences, model)
                             }
@@ -155,13 +167,27 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit) {
                             OutlinedButton(onClick = model::accountMore, enabled = !state.accountBusy) { Text("Wczytaj kolejne") }
                         }
                     }
-                    if (clips.isEmpty() && !state.busy && !accountLibrary && state.tab != "home") item {
+                    if (clips.isEmpty() && state.playlistHits.isEmpty() && !state.busy && !accountLibrary && state.tab != "home") item {
                         Text(if (libraryKind == "saved") "Tutaj pojawią się zapisane nagrania."
+                        else if (state.searchPlaylists) "Wyszukaj playlistę lub wklej jej link."
                         else "Wyszukaj utwór lub wykonawcę.",
                             modifier = Modifier.padding(vertical = 24.dp))
                     }
                     items(clips, key = { it.id }) { clip ->
                         MusicTrackRow(clip, state.preferences, state.tab == "home", model)
+                    }
+                    if (state.tab == "search" && state.searchPlaylists) {
+                        items(state.playlistHits, key = { "playlist-" + it.id }) { hit ->
+                            Surface(onClick = { model.playPublicPlaylist(hit) }, modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    MusicArtwork(hit.thumbnail, state.preferences.grayscale, Modifier.size(55.dp), playlist = true)
+                                    Column(Modifier.padding(start = 12.dp)) {
+                                        Text(hit.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(hit.channel, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (state.hasMore && state.tab == "search") item {
                         OutlinedButton(onClick = model::more, enabled = !state.busy) { Text("Więcej wyników") }

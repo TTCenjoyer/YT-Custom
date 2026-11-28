@@ -64,6 +64,10 @@ class YouTubeAccount(private val context: Context) {
     private var lastRestore = -30_000L
     private val generation = AtomicLong()
     private val scope = Scope("https://www.googleapis.com/auth/youtube.readonly")
+    private val subscriptionScope = Scope("https://www.googleapis.com/auth/youtube")
+    private data class PendingSubscription(val channelId: String, val subscribe: Boolean, val session: Long,
+        val complete: (Result<String>) -> Unit)
+    private var pendingSubscription: PendingSubscription? = null
 
     fun restore() {
         if (!remembered.getBoolean("restore", true) || state.value.busy) return
@@ -162,6 +166,8 @@ class YouTubeAccount(private val context: Context) {
     }
 
     fun disconnect() {
+        pendingSubscription?.complete?.invoke(Result.failure(IOException("Konto odłączono.")))
+        pendingSubscription = null
         val selected = account
         val token = accessToken
         val session = generation.incrementAndGet()
@@ -171,7 +177,8 @@ class YouTubeAccount(private val context: Context) {
         mutable.value = AccountStatus(message = "Odłączono konto od aplikacji.")
         val client = Identity.getAuthorizationClient(context)
         if (selected != null) {
-            client.revokeAccess(RevokeAccessRequest.builder().setAccount(selected).setScopes(listOf(scope)).build())
+            client.revokeAccess(RevokeAccessRequest.builder().setAccount(selected)
+                .setScopes(listOf(scope, subscriptionScope)).build())
                 .addOnFailureListener {
                     if (generation.get() == session) mutable.value = AccountStatus(message = "Konto odłączono lokalnie. Dostęp aplikacji możesz też cofnąć w ustawieniach konta Google.")
                 }
@@ -197,6 +204,95 @@ class YouTubeAccount(private val context: Context) {
             throw error
         }
     }
+
+    suspend fun subscriptionId(channelId: String): String = withContext(Dispatchers.IO) {
+        val current = token()
+        try {
+            subscriptionRequest(current, channelId, "status")
+        } catch (error: IOException) {
+            if (error.message != "AUTH_REQUIRED") throw error
+            subscriptionRequest(token(rejected = current), channelId, "status")
+        }
+    }
+
+    fun changeSubscription(activity: Activity, launch: (IntentSenderRequest) -> Unit,
+                           channelId: String, subscribe: Boolean, complete: (Result<String>) -> Unit) {
+        if (pendingSubscription != null) {
+            complete(Result.failure(IOException("Poczekaj na zakończenie poprzedniej operacji.")))
+            return
+        }
+        if (!state.value.connected || !remembered.getBoolean("restore", true)) {
+            complete(Result.failure(IOException("Połącz konto YouTube przed zmianą subskrypcji.")))
+            return
+        }
+        val request = PendingSubscription(channelId, subscribe, generation.get(), complete)
+        pendingSubscription = request
+        val authorization = AuthorizationRequest.builder().setRequestedScopes(listOf(subscriptionScope))
+        account?.let(authorization::setAccount)
+        Identity.getAuthorizationClient(activity)
+            .authorize(authorization.build())
+            .addOnSuccessListener { result ->
+                if (pendingSubscription != request) return@addOnSuccessListener
+                if (result.hasResolution()) {
+                    val sender = result.pendingIntent?.intentSender
+                    if (sender == null) finishSubscriptionResult(null)
+                    else runCatching { launch(IntentSenderRequest.Builder(sender).build()) }
+                        .onFailure { finishSubscriptionResult(null) }
+                } else finishSubscriptionResult(result)
+            }
+            .addOnFailureListener {
+                if (pendingSubscription == request) {
+                    pendingSubscription = null
+                    complete(Result.failure(IOException("Google nie udzielił dostępu do subskrypcji.", it)))
+                }
+            }
+    }
+
+    fun finishSubscription(data: Intent?) {
+        val result = data?.let { runCatching {
+            Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(it)
+        }.getOrNull() }
+        finishSubscriptionResult(result)
+    }
+
+    private fun finishSubscriptionResult(result: AuthorizationResult?) {
+        val request = pendingSubscription ?: return
+        pendingSubscription = null
+        val authorizedAccount = result?.toGoogleSignInAccount()?.account
+        val writeToken = result?.accessToken?.takeIf {
+            subscriptionScope.scopeUri in result.grantedScopes
+        }
+        if (writeToken == null || generation.get() != request.session ||
+            !state.value.connected || !remembered.getBoolean("restore", true) ||
+            (account != null && authorizedAccount != null && account != authorizedAccount)) {
+            request.complete(Result.failure(IOException("Subskrypcja została anulowana lub Google nie udzielił dostępu.")))
+            return
+        }
+        jobs.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (generation.get() != request.session) throw IOException("Konto zmieniło się podczas operacji.")
+                    val current = subscriptionRequest(writeToken, request.channelId, "status")
+                    if (generation.get() != request.session || !remembered.getBoolean("restore", true))
+                        throw IOException("Konto zmieniło się podczas operacji.")
+                    if (request.subscribe) {
+                        if (current.isNotBlank()) current
+                        else subscriptionRequest(writeToken, request.channelId, "subscribe")
+                    } else {
+                        if (current.isBlank()) ""
+                        else subscriptionRequest(writeToken, request.channelId, "unsubscribe", current)
+                    }
+                }
+            }
+            request.complete(outcome)
+        }
+    }
+
+    private fun subscriptionRequest(token: String, channelId: String, action: String,
+                                    subscriptionId: String = ""): String =
+        RustCore.execute(JSONObject().put("operation", "subscription").put("token", token)
+            .put("channelId", channelId).put("action", action)
+            .put("subscriptionId", subscriptionId)).getJSONObject("data").optString("id")
 
     private fun fetch(token: String, kind: String, id: String, page: String): AccountPage {
         val session = generation.get()

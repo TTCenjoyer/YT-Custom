@@ -40,4 +40,19 @@ class InterestMigrationTest {
         assertEquals(topics, prefs.topics)
         assertTrue(prefs.interestSetupComplete)
     }
+
+    @Test fun oldSubscriptionImportIsRemovedOnlyFromMusic() {
+        val stored = JSONObject().put("topics", JSONArray(listOf("Kanał A", "Kanał B")))
+            .put("followed", JSONObject().put("a", "Kanał A").put("b", "Kanał B"))
+            .put("interestSetupComplete", true)
+        val prefs = preferencesFromJson(stored)
+        if (BuildConfig.MUSIC) {
+            assertTrue(prefs.topics.isEmpty())
+            assertTrue(prefs.followed.isEmpty())
+            assertFalse(prefs.interestSetupComplete)
+        } else {
+            assertEquals(2, prefs.topics.size)
+            assertTrue(prefs.interestSetupComplete)
+        }
+    }
 }

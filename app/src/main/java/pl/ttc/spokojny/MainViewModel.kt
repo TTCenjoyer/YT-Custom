@@ -48,6 +48,10 @@ data class ScreenState(
     val accountId: String = "",
     val pinnedPlaylistItems: Map<String, AccountItem> = emptyMap(),
     val returnToMusicHome: Boolean = false,
+    val searchPlaylists: Boolean = false,
+    val playlistHits: List<PlaylistHit> = emptyList(),
+    val playlistTitle: String = "",
+    val playlistUpcoming: List<Clip> = emptyList(),
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,6 +68,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var inspectJob: Job? = null
     private var raw = emptyList<Clip>()
     private var batch: SearchBatch? = null
+    private var playlistBatch: PlaylistSearchBatch? = null
+    private var playlistPageJob: Job? = null
+    private val playlistTracks = mutableListOf<Clip>()
+    private var playlistNextIndex = 0
+    private var playlistPrivate = false
     private var requested: Clip? = null
     private val controllerFuture = MediaController.Builder(application,
         SessionToken(application, ComponentName(application, PlaybackService::class.java)))
@@ -86,7 +95,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 controller.value = controllerFuture.get().also { player ->
                     player.addListener(object : Player.Listener {
-                        override fun onEvents(player: Player, events: Player.Events) = updatePlayback()
+                        override fun onEvents(player: Player, events: Player.Events) {
+                            updatePlayback()
+                            fillPlaylistQueue(controller.value)
+                            if (player.playbackState == Player.STATE_ENDED && player.hasNextMediaItem() &&
+                                player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("playlist") == true) {
+                                player.seekToNextMediaItem()
+                                player.prepare()
+                                player.play()
+                            }
+                        }
                         override fun onPlayerError(error: PlaybackException) {
                             mutable.update { it.copy(loadingPlayer = false,
                                 message = "Nie udało się odtworzyć strumienia. Użyj „Ponów”.") }
@@ -143,6 +161,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 loadingPlayer = player.playbackState == Player.STATE_BUFFERING,
                 currentPrivate = player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("private") == true ||
                     (old.current?.id == clip?.id && old.currentPrivate),
+                playlistTitle = if (player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("playlist") == true)
+                    old.playlistTitle else "",
+                playlistUpcoming = if (player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("playlist") == true)
+                    playlistTracks.drop(player.currentMediaItemIndex + 1).take(20) else emptyList(),
             )
         }
     }
@@ -153,6 +175,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun query(text: String) = mutable.update { it.copy(query = text) }
+    fun searchMode(playlists: Boolean) {
+        browseJob?.cancel()
+        batch = null
+        playlistBatch = null
+        mutable.update { it.copy(searchPlaylists = playlists, clips = emptyList(), playlistHits = emptyList(),
+            hasMore = false, busy = false) }
+    }
     fun togglePrivate() = mutable.update { it.copy(privateSession = !it.privateSession) }
     fun clearMessage() = mutable.update { it.copy(message = null) }
     fun showPlayer(show: Boolean) = mutable.update { it.copy(showPlayer = show) }
@@ -179,6 +208,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "subscriptions" -> loadAccount("channel", item.id, item.title)
             "playlists" -> loadAccount("playlist", item.id, item.title)
             else -> play(item.clip())
+        }
+    }
+
+    fun playAccountPlaylistItem(item: AccountItem) {
+        val screen = state.value
+        if (screen.libraryKind != "playlist") { play(item.clip()); return }
+        val index = screen.accountItems.indexOfFirst { it.id == item.id }
+        if (index < 0) return
+        val clips = screen.accountItems.drop(index).map(AccountItem::clip)
+        playlistPageJob?.cancel()
+        beginPlaylist(clips, screen.accountTitle)
+        val playlistId = screen.accountId
+        var next = screen.accountNext
+        playlistPageJob = viewModelScope.launch {
+            val seen = mutableSetOf<String>()
+            while (next.isNotBlank() && seen.add(next) && playlistTracks.size < 500) {
+                val page = try { app.account.load("playlist", playlistId, next) }
+                    catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        mutable.update { it.copy(message = error.message ?: "Nie udało się wczytać dalszej części playlisty.") }
+                        return@launch
+                    }
+                playlistTracks.addAll(page.items.take(500 - playlistTracks.size).map(AccountItem::clip))
+                next = page.next
+                updatePlayback()
+                fillPlaylistQueue(controller.value)
+            }
+        }
+    }
+
+    fun playPublicPlaylist(hit: PlaylistHit) = playPublicPlaylistUrl(hit.url, hit.title)
+
+    fun playPublicPlaylistUrl(url: String, title: String = "Playlista") {
+        playlistPageJob?.cancel()
+        playlistPageJob = viewModelScope.launch {
+            mutable.update { it.copy(busy = true) }
+            try {
+                var page = app.repository.playlist(url)
+                val startId = videoId(url)
+                val collected = mutableListOf<Clip>()
+                val seen = mutableSetOf<String>()
+                while (true) {
+                    collected.addAll(page.clips.take(500 - collected.size))
+                    val nextPage = page.nextPage
+                    if (startId == null || collected.any { it.id == startId } ||
+                        nextPage == null || !org.schabi.newpipe.extractor.Page.isValid(nextPage) ||
+                        collected.size >= 500) break
+                    val marker = nextPage.url + nextPage.ids.toString()
+                    if (!seen.add(marker)) break
+                    page = app.repository.playlist(url, nextPage)
+                }
+                if (collected.isEmpty()) {
+                    mutable.update { it.copy(message = "Ta playlista nie zawiera dostępnych nagrań.") }
+                    return@launch
+                }
+                val initial = if (startId == null) collected else
+                    collected.dropWhile { it.id != startId }.ifEmpty { collected }
+                beginPlaylist(initial, title)
+                var count = collected.size
+                while (page.nextPage != null && org.schabi.newpipe.extractor.Page.isValid(page.nextPage) && count < 500) {
+                    val marker = page.nextPage!!.url + page.nextPage!!.ids.toString()
+                    if (!seen.add(marker)) break
+                    page = app.repository.playlist(url, page.nextPage)
+                    playlistTracks.addAll(page.clips.take(500 - playlistTracks.size))
+                    count += page.clips.size
+                    updatePlayback()
+                    fillPlaylistQueue(controller.value)
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutable.update { it.copy(message = networkMessage(error)) }
+            } finally { mutable.update { it.copy(busy = false) } }
         }
     }
 
@@ -302,13 +403,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         browseJob?.cancel()
         inspectJob?.cancel()
         batch = null
+        playlistBatch = null
         raw = emptyList()
-        mutable.update { it.copy(tab = "search", busy = false, clips = emptyList(), hasMore = false) }
+        mutable.update { it.copy(tab = "search", busy = false, clips = emptyList(),
+            playlistHits = emptyList(), hasMore = false) }
     }
 
     fun search() {
         val query = state.value.query.trim().take(300)
         if (query.isBlank()) return
+        playlistId(query)?.let { playPublicPlaylistUrl(query); return }
         videoId(query)?.let { id ->
             play(Clip(id, "Otwieranie linku…", "", "", ""))
             return
@@ -317,15 +421,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         inspectJob?.cancel()
         raw = emptyList()
         batch = null
-        mutable.update { it.copy(tab = "search", busy = true, clips = emptyList(), hasMore = false) }
+        playlistBatch = null
+        mutable.update { it.copy(tab = "search", busy = true, clips = emptyList(),
+            playlistHits = emptyList(), hasMore = false) }
         browseJob = viewModelScope.launch {
             try {
-                val result = app.repository.search(query)
-                batch = result
-                raw = result.clips
-                mutable.update { it.copy(busy = false, hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
-                renderResults()
-                inspectResults(raw)
+                if (state.value.searchPlaylists) {
+                    val result = app.repository.searchPlaylists(query)
+                    playlistBatch = result
+                    mutable.update { it.copy(busy = false, playlistHits = result.playlists,
+                        hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
+                } else {
+                    val result = app.repository.search(query)
+                    batch = result
+                    raw = result.clips
+                    mutable.update { it.copy(busy = false, hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
+                    renderResults()
+                    inspectResults(raw)
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutable.update { it.copy(busy = false, message = networkMessage(error)) }
@@ -334,17 +447,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun more() {
-        val previous = batch ?: return
+        val previous = batch
+        val previousPlaylists = playlistBatch
+        if (previous == null && previousPlaylists == null) return
         if (state.value.busy || !state.value.hasMore) return
         mutable.update { it.copy(busy = true) }
         browseJob = viewModelScope.launch {
             try {
-                val result = app.repository.search(previous.query.searchString, previous)
-                batch = result
-                raw = (raw + result.clips).distinctBy { it.id }
-                mutable.update { it.copy(busy = false, hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
-                renderResults()
-                inspectResults(result.clips)
+                if (previousPlaylists != null) {
+                    val result = app.repository.searchPlaylists(previousPlaylists.query.searchString, previousPlaylists)
+                    playlistBatch = result
+                    mutable.update { it.copy(busy = false,
+                        playlistHits = (it.playlistHits + result.playlists).distinctBy(PlaylistHit::id),
+                        hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
+                } else if (previous != null) {
+                    val result = app.repository.search(previous.query.searchString, previous)
+                    batch = result
+                    raw = (raw + result.clips).distinctBy { it.id }
+                    mutable.update { it.copy(busy = false, hasMore = org.schabi.newpipe.extractor.Page.isValid(result.nextPage)) }
+                    renderResults()
+                    inspectResults(result.clips)
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutable.update { it.copy(busy = false, message = networkMessage(error)) }
@@ -376,15 +499,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun videoSuggestions(clip: Clip): List<Clip> =
         app.repository.related(clip.url).filterNot { it.id == clip.id }.distinctBy(Clip::id)
 
-    fun play(clip: Clip, queue: Boolean = false, once: Boolean = false) {
+    suspend fun videoChannel(url: String): VideoChannel = app.repository.channel(url)
+
+    suspend fun videoChannelAvatar(url: String): String = app.repository.channelAvatar(url)
+
+    suspend fun channelSubscriptionId(channelId: String): String =
+        app.account.subscriptionId(channelId)
+
+    fun play(clip: Clip, queue: Boolean = false, once: Boolean = false, fromPlaylist: Boolean = false) {
         val player = controller.value
         if (player == null) {
             mutable.update { it.copy(message = "Odtwarzacz jeszcze się uruchamia. Spróbuj za chwilę.") }
             return
         }
+        if (!queue && !fromPlaylist) {
+            playlistPageJob?.cancel()
+            playlistTracks.clear()
+            playlistNextIndex = 0
+            mutable.update { it.copy(playlistTitle = "", playlistUpcoming = emptyList()) }
+        }
         requested = clip
         val privatePlayback = once || state.value.privateSession
-        val item = clip.mediaItem(privatePlayback)
+        val item = clip.mediaItem(privatePlayback, fromPlaylist)
         if (queue) {
             player.addMediaItem(item)
             mutable.update { it.copy(message = "Dodano do kolejki.") }
@@ -394,6 +530,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             player.setMediaItem(item)
             player.prepare()
             player.play()
+        }
+    }
+
+    private fun beginPlaylist(clips: List<Clip>, title: String) {
+        if (clips.isEmpty()) return
+        playlistTracks.clear()
+        playlistTracks.addAll(clips.take(500))
+        playlistNextIndex = 1
+        playlistPrivate = state.value.privateSession
+        mutable.update { it.copy(playlistTitle = title, playlistUpcoming = playlistTracks.drop(1).take(20)) }
+        play(clips.first(), fromPlaylist = true)
+        fillPlaylistQueue(controller.value)
+    }
+
+    private fun fillPlaylistQueue(player: MediaController?) {
+        if (player == null || playlistTracks.isEmpty() || player.currentMediaItem?.mediaMetadata
+                ?.extras?.getBoolean("playlist") != true) return
+        while (playlistNextIndex < playlistTracks.size &&
+            player.currentMediaItemIndex + 3 > playlistNextIndex) {
+            val clip = playlistTracks[playlistNextIndex++]
+            player.addMediaItem(clip.mediaItem(playlistPrivate, playlist = true))
         }
     }
 
@@ -434,6 +591,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLink(value: String) {
+        playlistId(value)?.let { playPublicPlaylistUrl(value); return }
         videoId(value)?.let { play(Clip(it, "Otwieranie linku…", "", "", "")) }
     }
 

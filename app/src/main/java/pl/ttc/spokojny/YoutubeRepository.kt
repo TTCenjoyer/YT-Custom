@@ -9,9 +9,30 @@ import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import java.io.IOException
 
 data class SearchBatch(val clips: List<Clip>, val query: SearchQueryHandler, val nextPage: Page?)
+data class PlaylistHit(val id: String, val title: String, val channel: String, val thumbnail: String, val count: Long) {
+    val url: String get() = "https://www.youtube.com/playlist?list=$id"
+}
+data class PlaylistSearchBatch(val playlists: List<PlaylistHit>, val query: SearchQueryHandler, val nextPage: Page?)
+data class PlaylistPage(val clips: List<Clip>, val nextPage: Page?)
+
+data class VideoChannel(
+    val id: String,
+    val name: String,
+    val url: String,
+    val avatar: String,
+    val banner: String,
+    val description: String,
+    val subscribers: Long,
+    val clips: List<Clip>,
+)
 
 data class ResolvedPlayback(
     val clip: Clip,
@@ -39,6 +60,33 @@ class YoutubeRepository(downloader: OkDownloader, private val store: PreferenceS
         }
     }
 
+    suspend fun searchPlaylists(query: String, previous: PlaylistSearchBatch? = null): PlaylistSearchBatch =
+        withContext(Dispatchers.IO) {
+            val handler = previous?.query ?: service.searchQHFactory.fromQuery(query,
+                listOf(if (BuildConfig.MUSIC) "music_playlists" else "playlists"), "")
+            if (previous?.nextPage != null && Page.isValid(previous.nextPage)) {
+                val page = SearchInfo.getMoreItems(service, handler, previous.nextPage)
+                PlaylistSearchBatch(page.items.filterIsInstance<PlaylistInfoItem>().mapNotNull { it.toPlaylistHit() },
+                    handler, page.nextPage)
+            } else {
+                val info = SearchInfo.getInfo(service, handler)
+                PlaylistSearchBatch(info.relatedItems.filterIsInstance<PlaylistInfoItem>().mapNotNull { it.toPlaylistHit() },
+                    handler, info.nextPage)
+            }
+        }
+
+    suspend fun playlist(url: String, next: Page? = null): PlaylistPage = withContext(Dispatchers.IO) {
+        val id = playlistId(url) ?: throw IOException("Wklej poprawny link do playlisty YouTube.")
+        val canonical = "https://www.youtube.com/playlist?list=$id"
+        if (next != null && Page.isValid(next)) {
+            val page = PlaylistInfo.getMoreItems(service, canonical, next)
+            PlaylistPage(page.items.mapNotNull { it.toClip("") }, page.nextPage)
+        } else {
+            val info = PlaylistInfo.getInfo(service, canonical)
+            PlaylistPage(info.relatedItems.mapNotNull { it.toClip("") }, info.nextPage)
+        }
+    }
+
     suspend fun inspect(clip: Clip): Clip = withContext(Dispatchers.IO) {
         val facts = runCatching { ai.inspect(clip.id) }.getOrNull() ?: return@withContext clip
         val updated = clip.copy(ai = facts.ai, views = if (facts.views >= 0) facts.views else clip.views)
@@ -48,6 +96,21 @@ class YoutubeRepository(downloader: OkDownloader, private val store: PreferenceS
 
     suspend fun related(url: String): List<Clip> = withContext(Dispatchers.IO) {
         info(url).relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { it.toClip("") }
+    }
+
+    suspend fun channel(url: String): VideoChannel = withContext(Dispatchers.IO) {
+        val info = ChannelInfo.getInfo(service, url)
+        val videos = info.tabs.firstOrNull { ChannelTabs.VIDEOS in it.contentFilters }
+        val clips = videos?.let { ChannelTabInfo.getInfo(service, it).relatedItems
+            .filterIsInstance<StreamInfoItem>().mapNotNull { video -> video.toClip("") } }.orEmpty()
+        VideoChannel(info.id, info.name, info.url,
+            info.avatars.maxByOrNull { it.height }?.url.orEmpty(),
+            info.banners.maxByOrNull { it.height }?.url.orEmpty(),
+            info.description.orEmpty(), info.subscriberCount, clips)
+    }
+
+    suspend fun channelAvatar(url: String): String = withContext(Dispatchers.IO) {
+        ChannelInfo.getInfo(service, url).avatars.maxByOrNull { it.height }?.url.orEmpty()
     }
 
     suspend fun resolve(url: String, sourceQuery: String): ResolvedPlayback = withContext(Dispatchers.IO) {
@@ -98,4 +161,10 @@ private fun StreamInfoItem.toClip(query: String): Clip? {
     return Clip(id, name, uploaderName, uploaderUrl.orEmpty(),
         thumbnails.maxByOrNull { it.height }?.url.orEmpty(), duration, viewCount,
         isShortFormContent, AiSignals.declared(shortDescription.orEmpty()), query)
+}
+
+private fun PlaylistInfoItem.toPlaylistHit(): PlaylistHit? {
+    val id = playlistId(url) ?: return null
+    return PlaylistHit(id, name, uploaderName.orEmpty(),
+        thumbnails.maxByOrNull { it.height }?.url.orEmpty(), streamCount)
 }

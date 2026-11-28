@@ -48,6 +48,7 @@ class PreferenceStore(context: Context) {
         put("autoplay", prefs.autoplay)
         put("darkMode", prefs.darkMode)
         if (BuildConfig.MUSIC) put("pinnedPlaylistIds", JSONArray(prefs.pinnedPlaylistIds))
+        if (BuildConfig.MUSIC) put("musicSubscriptionsSeparated", true)
     }
 }
 
@@ -58,10 +59,16 @@ internal fun preferencesFromJson(data: JSONObject): Preferences {
     val legacyDefault = !data.has("interestSetupComplete") && storedTopics in listOf(
         listOf("jazz", "lofi", "rock"), listOf("nauka", "historia", "technologia"))
     val topics = if (legacyDefault) emptyList() else storedTopics
+    val storedFollowed = data.optJSONObject("followed")?.stringMap().orEmpty()
+    // The old Music onboarding copied every chosen subscription name into topics and followed.
+    val oldMusicSubscriptions = BuildConfig.MUSIC && !data.has("musicSubscriptionsSeparated") &&
+        topics.isNotEmpty() && storedFollowed.isNotEmpty() &&
+        topics.toSet() == storedFollowed.values.toSet()
     return defaults.copy(
-            topics = topics,
-            interestSetupComplete = data.optBoolean("interestSetupComplete", topics.isNotEmpty()),
-            followed = data.optJSONObject("followed")?.stringMap().orEmpty(),
+            topics = if (oldMusicSubscriptions) emptyList() else topics,
+            interestSetupComplete = if (oldMusicSubscriptions) false else
+                data.optBoolean("interestSetupComplete", topics.isNotEmpty()),
+            followed = if (oldMusicSubscriptions) emptyMap() else storedFollowed,
             blocked = data.optJSONObject("blocked")?.stringMap().orEmpty(),
             saved = data.optJSONArray("saved")?.clips().orEmpty(),
             history = data.optJSONArray("history")?.let { history ->

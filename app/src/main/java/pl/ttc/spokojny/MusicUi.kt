@@ -389,8 +389,9 @@ private fun PinButton(title: String, pinned: Boolean, onClick: () -> Unit,
 }
 
 @Composable
-internal fun MusicTrackRow(clip: Clip, preferences: Preferences, recommendation: Boolean, model: MainViewModel) {
-    Surface(onClick = { model.play(clip) }, modifier = Modifier.fillMaxWidth(),
+internal fun MusicTrackRow(clip: Clip, preferences: Preferences, recommendation: Boolean, model: MainViewModel,
+                           onPlay: () -> Unit = { model.play(clip) }) {
+    Surface(onClick = onPlay, modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
