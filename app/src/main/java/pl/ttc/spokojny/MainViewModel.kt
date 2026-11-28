@@ -49,6 +49,7 @@ data class ScreenState(
     val pinnedPlaylistItems: Map<String, AccountItem> = emptyMap(),
     val returnToMusicHome: Boolean = false,
     val searchPlaylists: Boolean = false,
+    val searchAll: Boolean = BuildConfig.MUSIC,
     val playlistHits: List<PlaylistHit> = emptyList(),
     val playlistTitle: String = "",
     val playlistUpcoming: List<Clip> = emptyList(),
@@ -175,12 +176,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun query(text: String) = mutable.update { it.copy(query = text) }
-    fun searchMode(playlists: Boolean) {
+    fun searchMode(playlists: Boolean, all: Boolean = false) {
         browseJob?.cancel()
         batch = null
         playlistBatch = null
-        mutable.update { it.copy(searchPlaylists = playlists, clips = emptyList(), playlistHits = emptyList(),
-            hasMore = false, busy = false) }
+        mutable.update { it.copy(searchPlaylists = playlists, searchAll = all && BuildConfig.MUSIC,
+            clips = emptyList(), playlistHits = emptyList(), hasMore = false, busy = false) }
+        if (BuildConfig.MUSIC && state.value.query.isNotBlank()) search()
     }
     fun togglePrivate() = mutable.update { it.copy(privateSession = !it.privateSession) }
     fun clearMessage() = mutable.update { it.copy(message = null) }
@@ -426,7 +428,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             playlistHits = emptyList(), hasMore = false) }
         browseJob = viewModelScope.launch {
             try {
-                if (state.value.searchPlaylists) {
+                if (BuildConfig.MUSIC && state.value.searchAll) {
+                    val playlists = async { searchResult { app.repository.searchPlaylists(query) } }
+                    val songs = async { searchResult { app.repository.search(query) } }
+                    val playlistResult = playlists.await()
+                    val songResult = songs.await()
+                    if (playlistResult.isFailure && songResult.isFailure) {
+                        throw songResult.exceptionOrNull() ?: playlistResult.exceptionOrNull()!!
+                    }
+                    batch = songResult.getOrNull()
+                    raw = batch?.clips.orEmpty()
+                    val topPlaylist = playlistResult.getOrNull()?.playlists?.let { bestMusicPlaylist(query, it) }
+                    mutable.update { it.copy(busy = false, playlistHits = listOfNotNull(topPlaylist),
+                        hasMore = batch?.nextPage?.let(org.schabi.newpipe.extractor.Page::isValid) == true,
+                        message = playlistResult.exceptionOrNull()?.let(::networkMessage)
+                            ?: songResult.exceptionOrNull()?.let(::networkMessage)) }
+                    renderResults()
+                    inspectResults(raw)
+                } else if (state.value.searchPlaylists) {
                     val result = app.repository.searchPlaylists(query)
                     playlistBatch = result
                     mutable.update { it.copy(busy = false, playlistHits = result.playlists,
@@ -646,4 +665,11 @@ fun networkMessage(error: Throwable): String {
         error is java.net.UnknownHostException -> "Brak połączenia z internetem."
         else -> "Nie udało się pobrać danych YouTube. Spróbuj ponownie."
     }
+}
+
+private suspend fun <T> searchResult(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (error: Exception) {
+    if (error is CancellationException) throw error
+    Result.failure(error)
 }

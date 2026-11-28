@@ -124,13 +124,21 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit,
                     }
                     if (state.tab == "search") item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = !state.searchPlaylists, onClick = { model.searchMode(false) },
+                            FilterChip(selected = state.searchAll, onClick = { model.searchMode(false, all = true) },
+                                label = { Text("Wszystko") })
+                            FilterChip(selected = !state.searchAll && !state.searchPlaylists,
+                                onClick = { model.searchMode(false) },
                                 label = { Text("Utwory") })
-                            FilterChip(selected = state.searchPlaylists, onClick = { model.searchMode(true) },
+                            FilterChip(selected = !state.searchAll && state.searchPlaylists,
+                                onClick = { model.searchMode(true) },
                                 label = { Text("Playlisty") })
                         }
                         OutlinedTextField(value = state.query, onValueChange = model::query,
-                            label = { Text(if (state.searchPlaylists) "Nazwa playlisty lub link" else "Utwór, wykonawca lub link") },
+                            label = { Text(when {
+                                state.searchAll -> "Utwór, wykonawca lub playlista"
+                                state.searchPlaylists -> "Nazwa playlisty lub link"
+                                else -> "Utwór, wykonawca lub link"
+                            }) },
                             modifier = Modifier.fillMaxWidth(), singleLine = true)
                         Button(onClick = model::search, modifier = Modifier.padding(top = 8.dp)) { Text("Szukaj") }
                     }
@@ -169,14 +177,16 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit,
                     }
                     if (clips.isEmpty() && state.playlistHits.isEmpty() && !state.busy && !accountLibrary && state.tab != "home") item {
                         Text(if (libraryKind == "saved") "Tutaj pojawią się zapisane nagrania."
+                        else if (state.searchAll) "Wyszukaj utwór, wykonawcę lub playlistę."
                         else if (state.searchPlaylists) "Wyszukaj playlistę lub wklej jej link."
                         else "Wyszukaj utwór lub wykonawcę.",
                             modifier = Modifier.padding(vertical = 24.dp))
                     }
-                    items(clips, key = { it.id }) { clip ->
-                        MusicTrackRow(clip, state.preferences, state.tab == "home", model)
-                    }
-                    if (state.tab == "search" && state.searchPlaylists) {
+                    if (state.tab == "search" && state.playlistHits.isNotEmpty()) {
+                        if (state.searchAll) item {
+                            Text("Najlepsza playlista", style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold)
+                        }
                         items(state.playlistHits, key = { "playlist-" + it.id }) { hit ->
                             Surface(onClick = { model.playPublicPlaylist(hit) }, modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -188,6 +198,13 @@ fun ClientUi(model: MainViewModel, onConnectAccount: () -> Unit,
                                 }
                             }
                         }
+                    }
+                    if (state.tab == "search" && state.searchAll && clips.isNotEmpty()) item {
+                        Text("Utwory", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                    }
+                    items(clips, key = { it.id }) { clip ->
+                        MusicTrackRow(clip, state.preferences, state.tab == "home", model)
                     }
                     if (state.hasMore && state.tab == "search") item {
                         OutlinedButton(onClick = model::more, enabled = !state.busy) { Text("Więcej wyników") }

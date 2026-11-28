@@ -45,4 +45,16 @@ class YoutubeSmokeTest {
         val playlist = PlaylistInfo.getInfo(service, "https://www.youtube.com/playlist?list=$id")
         assertTrue("Playlist has playable entries", playlist.relatedItems.isNotEmpty())
     }
+
+    @Test fun hamiltonMusicPlaylistAppearsInSearch() {
+        if (System.getenv("YT_LIVE_TEST") != "1" || !BuildConfig.MUSIC) return
+        NewPipe.init(OkDownloader(), Localization("pl", "PL"))
+        val service = ServiceList.YouTube
+        val handler = service.searchQHFactory.fromQuery("Hamilton", listOf("music_playlists"), "")
+        val hits = SearchInfo.getInfo(service, handler).relatedItems.filterIsInstance<PlaylistInfoItem>()
+        println("Hamilton playlist titles=" + hits.take(10).map { it.name })
+        assertTrue("A Hamilton playlist is available", hits.any {
+            it.name.startsWith("Hamilton", ignoreCase = true)
+        })
+    }
 }
