@@ -1,0 +1,69 @@
+diff --git a/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/NavigationBarPatch.java b/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/NavigationBarPatch.java
+index fd97406..38b50c6 100644
+--- a/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/NavigationBarPatch.java
++++ b/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/NavigationBarPatch.java
+@@ -96,6 +96,7 @@ import app.morphe.extension.shared.innertube.IconOuterClass.Icon;
+ import app.morphe.extension.shared.innertube.IconOuterClass.YTIconType;
+ import app.morphe.extension.youtube.patches.spoof.SpoofOSNamePatch;
+ import app.morphe.extension.youtube.settings.Settings;
++import pl.ttc.mytube.ShortsAllowlist;
+ import app.morphe.extension.youtube.settings.YouTubeActivityHook;
+ import app.morphe.extension.youtube.shared.NavigationBar;
+ import app.morphe.extension.youtube.shared.PlayerType;
+@@ -2414,7 +2415,7 @@ public final class NavigationBarPatch {
+                     if (SHOW_TOOLBAR_SETTINGS_BUTTON_TYPE) {
+                         imageView.setOnClickListener(NavigationBarPatch::openMorpheSettings);
+                         imageView.setOnLongClickListener(button -> {
+-                            openYouTubeSettings(button);
++                            ShortsAllowlist.showEditor(button);
+                             return true;
+                         });
+                     } else {
+diff --git a/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/components/ShortsFilter.java b/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/components/ShortsFilter.java
+index df1c428..3c9d0dc 100644
+--- a/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/components/ShortsFilter.java
++++ b/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/components/ShortsFilter.java
+@@ -51,6 +51,7 @@ import app.morphe.extension.youtube.shared.EngagementPanel;
+ import app.morphe.extension.youtube.shared.NavigationBar;
+ import app.morphe.extension.youtube.shared.PlayerType;
+ import app.morphe.extension.youtube.shared.ShortsPlayerState;
++import pl.ttc.mytube.ShortsAllowlist;
+ 
+ @SuppressWarnings("unused")
+ public final class ShortsFilter extends Filter {
+@@ -625,6 +626,7 @@ public final class ShortsFilter extends Filter {
+                 if (!contextInterface.isHomeFeedOrRelatedVideo()) {
+                     return false;
+                 }
++                if (ShortsAllowlist.hasRules()) return false;
+             } else if (matchedGroup == channelProfile) {
+                 return !NavigationBar.isSearchBarActive();
+             } else if (matchedGroup == horizontalShelfIdentifier) {
+@@ -693,6 +695,7 @@ public final class ShortsFilter extends Filter {
+                     return !NavigationBar.isSearchBarActive() && channelProfileShelfHeader.check(buffer).isFiltered();
+                 }
+ 
++                if (ShortsAllowlist.hasRules()) return false;
+                 return shouldHideShortsFeedItems(path, contextInterface, buffer, false, false);
+             }
+ 
+@@ -733,6 +736,7 @@ public final class ShortsFilter extends Filter {
+      */
+     private boolean shouldHideShortsFeedItems(CharSequence component, ContextInterface contextInterface, byte[] buffer,
+                                               boolean nestedComponent, boolean rootComponent) {
++        if (ShortsAllowlist.isAllowed(buffer)) return false;
+         // Known issue if hide home is on but at least one other hide is off:
+         //
+         // Shorts suggestions will load in the background if a video is opened and
+diff --git a/extensions/youtube/src/main/java/app/morphe/extension/youtube/settings/preference/YouTubePreferenceFragment.java b/extensions/youtube/src/main/java/app/morphe/extension/youtube/settings/preference/YouTubePreferenceFragment.java
+index 05059f8..b1dfb74 100644
+--- a/extensions/youtube/src/main/java/app/morphe/extension/youtube/settings/preference/YouTubePreferenceFragment.java
++++ b/extensions/youtube/src/main/java/app/morphe/extension/youtube/settings/preference/YouTubePreferenceFragment.java
+@@ -43,6 +43,7 @@ public class YouTubePreferenceFragment extends ToolbarPreferenceFragment {
+ 
+         try {
+             preferenceScreen = getPreferenceScreen();
++            pl.ttc.mytube.ShortsAllowlist.addSettingsPreference(getActivity(), preferenceScreen);
+             sortPreferenceGroups(preferenceScreen);
+             setPreferenceScreenToolbar(preferenceScreen);
+ 
