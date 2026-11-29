@@ -1,0 +1,7 @@
+Testowe APK z widocznym przyciskiem ustawień filtrów w górnym pasku MyTube i MyTube Music, obok konta. Krótkie dotknięcie ma otwierać ustawienia Morphe; długie przytrzymanie w Video otwiera zwykłe ustawienia YouTube. Zachowano oryginalne ikony, te same pakiety i podpisy co w poprzednim wydaniu `filters-test-2026-11-29`.
+
+Video zachowuje filtr Shorts, filtr społecznościowej listy kanałów AI, tryb Ghost, blokowanie reklam, odtwarzanie w tle i eksperymentalne szare miniatury. Music zachowuje filtr SoundProof, blokowanie reklam, odtwarzanie w tle i eksperymentalne szare miniatury. Do logowania nadal potrzebny jest MicroG RE.
+
+Sprawdzono pakiety, certyfikat podpisujący, `apksigner verify`, `zipalign -c` oraz instalację obu APK przez `adb install -r` na moto e40. Ekran telefonu jest przypięty do USB Lab, dlatego nie sprawdzono położenia ani działania nowego przycisku w otwartej aplikacji. Filtr szarości także wymaga testu wizualnego na telefonie. Numery `versionCode` nie zmieniły się; pliki są ręczną aktualizacją testową.
+
+Nadal brakuje wyjątków Shorts dla wybranych kanałów, pewnego wykluczenia pojedynczego wyszukiwania z historii Google, szybkiej akcji „Nie polecaj kanału” dla AI poniżej 100 tys. wyświetleń oraz automatycznych aktualizacji nowych pakietów. Kod i dokumentacja są na gałęzi [`patched-original-icons`](https://github.com/TTCenjoyer/YT-Custom/tree/patched-original-icons). Oryginalne APK, klucz podpisujący i dane konta nie są częścią źródeł Git.

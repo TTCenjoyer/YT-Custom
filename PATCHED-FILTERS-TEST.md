@@ -41,3 +41,15 @@ zostanie zapisane przez Google. Nie ma automatycznej akcji „Nie polecaj
 kanału” dla AI poniżej 100 tys. wyświetleń. Nie ma jeszcze automatycznego
 aktualizatora dla nowych pakietów. Filtr szarości wymaga sprawdzenia na
 telefonie i ewentualnego rozszerzenia na obrazy rysowane przez Litho.
+
+## Następna testowa aktualizacja: skrót ustawień
+
+W wydaniu `settings-shortcut-test-2026-11-29` oba APK mają widoczny przycisk
+ustawień w górnym pasku. Krótkie dotknięcie ma otwierać ustawienia Morphe,
+gdzie są przełączniki filtrów; sprawdzenie na ekranie telefonu pozostaje
+otwarte. Video korzysta z dołączonej już poprawki Navigation bar; Music
+dostał tę poprawkę jako szóstą. Konfiguracja Music jest w
+`patch-prototypes/music-settings-shortcut.json`. Zachowano wcześniejsze
+filtry i podpisy. Instalacja obu APK na moto e40 przeszła. W Music podczas
+budowania potrzebne były wszystkie zasoby z zestawu split APK; wariant
+zawierający tylko `base.apk` został odrzucony przez instalator.
