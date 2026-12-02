@@ -1,7 +1,9 @@
 package pl.ttc.mytube;
 
 import android.app.Activity;
+import android.graphics.Rect;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -14,6 +16,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
 
+import com.facebook.litho.ComponentHost;
+import com.facebook.litho.TextContent;
+
 import app.morphe.extension.youtube.patches.utils.ProtoNode;
 import app.morphe.extension.youtube.settings.YouTubeActivityHook;
 import app.morphe.extension.youtube.shared.NavigationBar;
@@ -23,6 +28,8 @@ public final class PremiumSettingsButton {
     private static final String LABEL = "Ustawienia MyTube";
     private static final byte[] PREMIUM_BROWSE = "SPunlimited".getBytes(StandardCharsets.US_ASCII);
     private static final WeakHashMap<View, Boolean> installed = new WeakHashMap<>();
+    private static final WeakHashMap<Activity, Rect> buttonBounds = new WeakHashMap<>();
+    private static final WeakHashMap<Activity, Boolean> pressed = new WeakHashMap<>();
 
     private PremiumSettingsButton() { }
 
@@ -65,7 +72,7 @@ public final class PremiumSettingsButton {
         try {
             View root = activity.getWindow().getDecorView();
             if (installed.put(root, Boolean.TRUE) != null) return;
-            Listener listener = new Listener(root);
+            Listener listener = new Listener(root, activity);
             root.getViewTreeObserver().addOnGlobalLayoutListener(listener);
             root.post(listener::scan);
         } catch (RuntimeException ignored) {
@@ -73,14 +80,40 @@ public final class PremiumSettingsButton {
         }
     }
 
+    /** Consumes the native Premium tap before Litho can follow SPunlimited. */
+    public static boolean interceptTouch(Activity activity, MotionEvent event) {
+        if (NavigationBar.NavigationButton.getSelectedNavigationButton()
+                != NavigationBar.NavigationButton.LIBRARY) return false;
+        Rect bounds = buttonBounds.get(activity);
+        if (bounds == null) return false;
+        int action = event.getActionMasked();
+        int x = (int) event.getRawX();
+        int y = (int) event.getRawY();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!bounds.contains(x, y)) return false;
+            pressed.put(activity, Boolean.TRUE);
+            return true;
+        }
+        if (!Boolean.TRUE.equals(pressed.get(activity))) return false;
+        if (action == MotionEvent.ACTION_UP) {
+            pressed.remove(activity);
+            if (bounds.contains(x, y)) YouTubeActivityHook.openSettings(activity, null);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) pressed.remove(activity);
+        return true;
+    }
+
     private static final class Listener implements ViewTreeObserver.OnGlobalLayoutListener {
         private final WeakReference<View> root;
+        private final WeakReference<Activity> activity;
         private final int headerLimit;
         private final int maxButtonHeight;
         private long lastScan;
 
-        Listener(View root) {
+        Listener(View root, Activity activity) {
             this.root = new WeakReference<>(root);
+            this.activity = new WeakReference<>(activity);
             float density = root.getResources().getDisplayMetrics().density;
             headerLimit = (int) (320 * density);
             maxButtonHeight = (int) (90 * density);
@@ -94,10 +127,16 @@ public final class PremiumSettingsButton {
             long now = SystemClock.uptimeMillis();
             if (now - lastScan < 200) return;
             lastScan = now;
+            Activity owner = activity.get();
+            if (owner == null) return;
             if (NavigationBar.NavigationButton.getSelectedNavigationButton()
-                    != NavigationBar.NavigationButton.LIBRARY) return;
+                    != NavigationBar.NavigationButton.LIBRARY) {
+                buttonBounds.remove(owner);
+                return;
+            }
             View start = root.get();
             if (start == null) return;
+            buttonBounds.remove(owner);
             ArrayDeque<View> queue = new ArrayDeque<>();
             queue.add(start);
             int visited = 0;
@@ -112,6 +151,19 @@ public final class PremiumSettingsButton {
                         match = true;
                     }
                 }
+                if (view instanceof ComponentHost) {
+                    try {
+                        TextContent text = ((ComponentHost) view).getTextContent();
+                        if (text != null) {
+                            for (CharSequence item : text.getTextItems()) {
+                                if (item != null && isTarget(item.toString())) {
+                                    match = true;
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (RuntimeException ignored) { }
+                }
                 if (match && view.isShown()) {
                     View target = clickableParent(view);
                     int[] location = new int[2];
@@ -124,6 +176,8 @@ public final class PremiumSettingsButton {
                         target.setContentDescription(LABEL);
                         target.setOnClickListener(clicked -> YouTubeActivityHook.openSettings(clicked.getContext(), null));
                         target.setClickable(true);
+                        buttonBounds.put(owner, new Rect(location[0], location[1],
+                                location[0] + target.getWidth(), location[1] + target.getHeight()));
                     }
                 }
                 if (view instanceof ViewGroup) {
