@@ -38,8 +38,8 @@ public final class UpdateBridge {
     private static final String FILE = "mytube-update.apk";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     // Increase independently in the corresponding APK whenever a newer update is published.
-    private static final int VIDEO_BUILD = 1;
-    private static final int MUSIC_BUILD = 1;
+    private static final int VIDEO_BUILD = 2;
+    private static final int MUSIC_BUILD = 2;
 
     private UpdateBridge() { }
 
