@@ -10,9 +10,11 @@ certyfikat podpisujący. Android może poprosić użytkownika o jednorazowe
 zezwolenie na instalację spoza sklepu i o potwierdzenie każdej aktualizacji.
 Nie ma cichej instalacji.
 
-Obecne APK mają numer kompilacji aktualizatora `1`, tak samo jak pliki
-`updates/video.json` i `updates/music.json`. Po ich instalacji sprawdzenie
-powinno pokazać „Nie ma nowszej aktualizacji”. Przy kolejnym wydaniu należy
+Pierwsze testowe APK mają numer kompilacji aktualizatora `1`. Pliki
+`updates/video.json` i `updates/music.json` wskazują już drugie wydanie z
+numerem `2`, aby można było przetestować wykrycie i instalację. Po zainstalowaniu
+drugiego wydania sprawdzenie powinno pokazać „Nie ma nowszej aktualizacji”.
+Przy kolejnym wydaniu należy
 zwiększyć numer właściwej aplikacji w `UpdateBridge.java`, opublikować APK
 z tym samym pakietem i podpisem, a następnie zaktualizować odpowiedni JSON
 o nowy numer, kod wersji, rozmiar, sumę SHA-256 i URL zasobu. Nie podnosić

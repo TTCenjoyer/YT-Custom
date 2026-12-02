@@ -1,8 +1,8 @@
 {
   "package": "app.morphe.android.youtube",
-  "build": 1,
-  "versionCode": 1561317016,
+  "build": 2,
+  "versionCode": 1561317017,
   "size": 139915602,
-  "sha256": "6c16c63b5634716ecce1613669dba39ce57b39557e0a2cd23936ed4134c62f8d",
-  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/updater-button-test-2026-12-02/MyTube-Video-updater-test.apk"
+  "sha256": "8ff9dd57a2ad99f60e179ba265377beced70525b5caa142a01998539b5b38c88",
+  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/updater-check-flow-test-2026-12-02/MyTube-Video-updater-v2-test.apk"
 }

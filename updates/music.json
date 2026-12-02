@@ -1,8 +1,8 @@
 {
   "package": "app.morphe.android.apps.youtube.music",
-  "build": 1,
-  "versionCode": 94752240,
+  "build": 2,
+  "versionCode": 94752241,
   "size": 73788888,
-  "sha256": "79116d65574202dcfb81040bf8c220ead9578f9864522ddbb269071cb603edea",
-  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/updater-button-test-2026-12-02/MyTube-Music-updater-test.apk"
+  "sha256": "7e2b9c5e63f050158ce75672355052b105a64af4048ee7e8b7bf1c08bca5a8ba",
+  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/updater-check-flow-test-2026-12-02/MyTube-Music-updater-v2-test.apk"
 }
