@@ -1,0 +1,57 @@
+diff --git a/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/theme/ThemePatch.java b/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/theme/ThemePatch.java
+index 495a1a9..48d2b8f 100644
+--- a/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/theme/ThemePatch.java
++++ b/extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/theme/ThemePatch.java
+@@ -1276,14 +1276,14 @@ public class ThemePatch extends BaseThemePatch {
+      * Injection point.
+      */
+     public static boolean showSplashScreen(boolean original) {
+-        return SharedYouTubeSettings.SPLASH_SCREEN_STYLE.get() != SplashScreenAnimationStyle.DISABLED && original;
++        return splashStyleWithoutMorpheLogo() != SplashScreenAnimationStyle.DISABLED && original;
+     }
+ 
+     /**
+      * Injection point.
+      */
+     public static int showSplashScreen(int i, int i2) {
+-        if (SharedYouTubeSettings.SPLASH_SCREEN_STYLE.get() != SplashScreenAnimationStyle.DISABLED || i != i2) {
++        if (splashStyleWithoutMorpheLogo() != SplashScreenAnimationStyle.DISABLED || i != i2) {
+             return i;
+         }
+         return i - 1;
+@@ -1293,7 +1293,7 @@ public class ThemePatch extends BaseThemePatch {
+      * Injection point.
+      */
+     public static int getLoadingScreenType(int original) {
+-        SplashScreenAnimationStyle style = SharedYouTubeSettings.SPLASH_SCREEN_STYLE.get();
++        SplashScreenAnimationStyle style = splashStyleWithoutMorpheLogo();
+ 
+         if (style == SplashScreenAnimationStyle.DISABLED) {
+             return original;
+@@ -1308,6 +1308,26 @@ public class ThemePatch extends BaseThemePatch {
+         return replacement;
+     }
+ 
++    private static SplashScreenAnimationStyle splashStyleWithoutMorpheLogo() {
++        SplashScreenAnimationStyle style = SharedYouTubeSettings.SPLASH_SCREEN_STYLE.get();
++
++        // Existing installations can retain a previously selected Morphe logo.
++        // Remove only that branded startup animation, including on the first launch
++        // after updating, while leaving any YouTube style the user selected intact.
++        if (style == SplashScreenAnimationStyle.RIVE_GLOW_MORPHE
++                || style == SplashScreenAnimationStyle.RIVE_GLOW_MORPHE_2
++                || style == SplashScreenAnimationStyle.MORPHE_COLOR
++                || style == SplashScreenAnimationStyle.MORPHE_MONOCHROME) {
++            try {
++                SharedYouTubeSettings.SPLASH_SCREEN_STYLE.save(SplashScreenAnimationStyle.DISABLED);
++            } catch (RuntimeException ignored) {
++                // The startup screen must stay hidden even if settings are not writable yet.
++            }
++            return SplashScreenAnimationStyle.DISABLED;
++        }
++        return style;
++    }
++
+     /**
+      * Injection point.
+      */
