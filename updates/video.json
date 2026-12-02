@@ -1,8 +1,8 @@
 {
   "package": "app.morphe.android.youtube",
-  "build": 2,
-  "versionCode": 1561317017,
-  "size": 139915602,
-  "sha256": "8ff9dd57a2ad99f60e179ba265377beced70525b5caa142a01998539b5b38c88",
-  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/updater-check-flow-test-2026-12-02/MyTube-Video-updater-v2-test.apk"
+  "build": 3,
+  "versionCode": 1561317018,
+  "size": 139919698,
+  "sha256": "54468a82cdd83b0d3d2ae01b6ab30fd6af8108362f859079fc345ada7e00e303",
+  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/video-settings-click-fix-test-2026-12-02/MyTube-Video-settings-click-v3-test.apk"
 }
