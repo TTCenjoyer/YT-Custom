@@ -21,7 +21,7 @@ public final class ShortsAllowlist {
     private static final String PREFS = "mytube-shorts-exceptions-v1";
     private static final String KEY = "channels";
     private static final String SETTINGS_KEY = "mytube_shorts_allowed_channels";
-    private static final String SHORTS_SCREEN_KEY = "morphe_settings_screen_09_shorts";
+    private static final String SHORTS_SCREEN_KEY = "morphe_settings_screen_09_shorts_sort_by_title";
     private static volatile Context appContext;
     private static volatile Set<String> allowed = Collections.emptySet();
 
