@@ -1,5 +1,7 @@
 # MyTube Music — kolejność utworów albumu (test)
 
+**Wynik testu z 6 grudnia 2026:** użytkownik nadal widzi błędne etykiety Hamiltona w tym APK. Te same powtórzenia tytułu „Alexander Hamilton” występują w oficjalnym YouTube Music na komputerze, gdzie rzeczywisty dźwięk jest poprawny. W albumie Hazbin Hotel utwory „Clean It Up!” i „Love In A Bottle” są na stronie albumu i grają po bezpośrednim kliknięciu, ale znikają z kolejki również na komputerze. To wydanie nie naprawia tych błędów metadanych i kolejki źródłowej; pozostaje jedynie eksperymentalnym testem poprawki Morphe. `updates/music.json` nadal wskazuje build 2.
+
 Eksperymentalna poprawka dla albumu „Hamilton (Original Broadway Cast Recording)”. Użytkownik potwierdził, że wyłączenie „Always play the song version” usuwa przeskoki z „Stay Alive” i „Farmer Refuted” do „Alexander Hamilton”, lecz w nowej kolejce wciąż widać zduplikowane utwory i mieszane okładki. Ten APK włącza poprawkę Morphe „Play album songs”, która używa powiązanych utworów albumu przy budowie kolejki. Automatyczna, późniejsza podmiana wersji utworów jest domyślnie wyłączona.
 
 - Pakiet: `app.morphe.android.apps.youtube.music`
