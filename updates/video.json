@@ -1,8 +1,8 @@
 {
   "package": "app.morphe.android.youtube",
-  "build": 3,
-  "versionCode": 1561317018,
-  "size": 139919698,
-  "sha256": "54468a82cdd83b0d3d2ae01b6ab30fd6af8108362f859079fc345ada7e00e303",
-  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/video-settings-click-fix-test-2026-12-02/MyTube-Video-settings-click-v3-test.apk"
+  "build": 4,
+  "versionCode": 1561317019,
+  "size": 136343890,
+  "sha256": "25ffb7dd463810e404cd7748cd6da25156cc5161e70296f8221b048f0610abb7",
+  "apkUrl": "https://github.com/TTCenjoyer/YT-Custom/releases/download/video-local-queue-experimental-2026-12-04/MyTube-Video-local-queue-v4-test.apk"
 }
